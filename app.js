@@ -6,7 +6,7 @@ import {assetPath,mapIndex,portraitIndex,portraitUrl,terrainUrl} from './visuals
 const data = await fetch('data.json').then(response => response.json());
 const $ = selector => document.querySelector(selector);
 const fmt = number => Math.round(number).toLocaleString('tr-TR');
-const defaults = {gold:640, glory:0, rank:0, buildings:[1,0,0,0,0], civilization:0, leaders:[0,0,0,0], maps:[0,0,0,0], runs:0, music:true, effects:true};
+const defaults = {gold:640, glory:0, rank:0, buildings:[1,0,0,0,0], civilization:0, leaders:[0,0,0,0], maps:[0,0,0,0], runs:0, music:true, effects:true, cameraMode:'eye'};
 let saved = {};
 try {saved = JSON.parse(localStorage.getItem('otuken-v1')) || {};} catch {}
 const profile = {...defaults,...saved};
@@ -177,7 +177,7 @@ main.addEventListener('click',event=>{
     toast(city().name+' seçildi.');
   }
   if(action==='start'){
-    battle=createBattle({data,civ:city(),leader:leader(),map:map(),profile,showDialog,report});
+    battle=createBattle({data,civ:city(),leader:leader(),map:map(),profile,showDialog,report,onCameraChange:mode=>{profile.cameraMode=mode;save();}});
     return;
   }
   save();

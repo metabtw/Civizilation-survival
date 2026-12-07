@@ -84,7 +84,7 @@ export function battleArt(civIndex,leaderIndex,localMap){
   }
   const portrait=portraitIndex(civIndex,leaderIndex);
   return {
-    terrain,places:regions[index],
+    terrain,mapIndex:index,places:regions[index],
     leader:(ctx,x,y,size,flip,lit)=>portrait===0?sprite(ctx,troops,0,x,y,size,flip,lit):sprite(ctx,story,portrait-1,x,y,size,flip,lit),
     troop:(ctx,kind,x,y,size,flip,lit)=>sprite(ctx,troops,unitSprites[kind],x,y,size,flip,lit),
     enemy:(ctx,enemy,x,y,size,flip)=>enemy.boss===0?sprite(ctx,story,6,x,y,size,flip,enemy.hit>0):

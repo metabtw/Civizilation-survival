@@ -1,10 +1,12 @@
 import {icon} from './icons.js';
 import {battleArt,portraitIndex,portraitUrl} from './visuals.js';
 import {createSound} from './sound.js';
+import {createEyeView} from './camera.js';
 const TAU = Math.PI * 2;
 const EDGE = 2100;
 const CELL = 100;
 const GRID = 46;
+const movementKeys=new Set(['a','w','s','d','q','e','arrowup','arrowdown','arrowleft','arrowright']);
 const ring = {guard:0,archer:1,shaman:1,banner:1,bard:1,cavalry:2,siege:2};
 const clamp = (value,min,max) => Math.max(min,Math.min(max,value));
 const distance = (ax,ay,bx,by) => (ax-bx)**2+(ay-by)**2;
@@ -91,7 +93,7 @@ function terrain(color) {
   }
   return tile;
 }
-export function createBattle({data,civ,leader,map,profile,showDialog,report}) {
+export function createBattle({data,civ,leader,map,profile,showDialog,report,onCameraChange}) {
   const $=selector=>document.querySelector(selector);
   const root=$('#battle'), canvas=$('#field'), ctx=canvas.getContext('2d',{alpha:false});
   const pattern=ctx.createPattern(terrain(map[2]),'repeat');
@@ -112,6 +114,8 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report}) {
   const civIndex=data.civilizations.indexOf(civ);
   const leaderIndex=civ.leaders.indexOf(leader);
   const art=battleArt(civIndex,leaderIndex,civ.maps.indexOf(map));
+  const eye=createEyeView(art);
+  const viewButton=$('#battle-view');
   const builder=leader[0]==='Bumin Kağan'||leader[0]==='Augustus';
   const rider=leader[0]==='İstemi Yabgu'||leader[0]==='Osman Gazi';
   const berserk=leader[0]==='Tomris Hatun'||leader[0]==='Freydís';
@@ -122,6 +126,8 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report}) {
   const input={pointer:null,x:0,y:0,dx:0,dy:0};
   const player={x:art.places[0][1],y:art.places[0][2],max:100+buildings[4]*12,hp:100+buildings[4]*12,hit:0,moving:false,angle:0,rage:0,rageSpent:false};
   let width,height,ratio,cameraX=player.x,cameraY=player.y;
+  let heading=Math.atan2(art.places[1][2]-player.y,art.places[1][1]-player.x);
+  let eyeMode=profile.cameraMode!=='tactical', helpUntil=8;
   let elapsed=0,last=performance.now(),updateUI=0,animation,ended=false,paused=false;
   let kills=0,gold=0,xp=0,level=1,goal=6,nextSpawn=.35,activeEnemies=0;
   let nextSite=timing.sites,nextBoss=0,nextElite=timing.elites,nextCouncil=0,decisionNumber=0;
@@ -375,10 +381,23 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report}) {
     const ax=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'));
     const ay=Number(keys.has('s')||keys.has('arrowdown'))-Number(keys.has('w')||keys.has('arrowup'));
     const dx=ax||ay?ax:input.dx,dy=ax||ay?ay:input.dy;
-    player.moving=Math.hypot(dx,dy)>.15;
+    let moveX=dx,moveY=dy,effort=1;
+    if(eyeMode){
+      if(Math.abs(dx)>.12)heading=(heading+clamp(dx,-1,1)*2.55*dt+TAU)%TAU;
+      const forward=clamp(-dy,-.64,1);
+      const side=Number(keys.has('e'))-Number(keys.has('q'));
+      moveX=Math.cos(heading)*forward-Math.sin(heading)*side;
+      moveY=Math.sin(heading)*forward+Math.cos(heading)*side;
+      effort=Math.min(1,Math.hypot(moveX,moveY));
+    }
+    player.moving=Math.hypot(moveX,moveY)>.15;
     if(player.moving){
-      player.angle=Math.round(Math.atan2(dy,dx)/(Math.PI/4))*(Math.PI/4);
-      const speed=136*Math.max(.5,1+buffs.speed+(rider?.2:0)+(player.rage>0?.22:0));
+      player.angle=Math.atan2(moveY,moveX);
+      if(!eyeMode){
+        player.angle=Math.round(player.angle/(Math.PI/4))*(Math.PI/4);
+        heading=player.angle;
+      }
+      const speed=136*Math.max(.5,1+buffs.speed+(rider?.2:0)+(player.rage>0?.22:0))*effort;
       player.x=clamp(player.x+Math.cos(player.angle)*speed*dt,-EDGE,EDGE);
       player.y=clamp(player.y+Math.sin(player.angle)*speed*dt,-EDGE,EDGE);
     }
@@ -791,21 +810,30 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report}) {
     path([x-r*.22,y-r*.75,x+r*.16,y-r*.81],gear,Math.max(1,r*.13));
     path([x+r*.49,y+r*.23,x+r*1.05,y-r*.62],gear,Math.max(1,r*.14));
   }
-  function drawUnit(unit,index,counts,counter){
-    const kind=unit.config[0],layer=ring[kind];
-    const [x,y]=formation(unit,index,counts,counter);
-    const allies=unit.evolved?9:Math.min(7,2+unit.level);
-    const tint=unit.evolved?'#f0c988':layer===0?'#a9b666':layer===1?'#78aa9c':'#bda374';
-    for(let i=0;i<allies;i++){
-      const angle=i*TAU/allies+elapsed*.5;
-      const r=i===0?0:10+unit.level;
-      const ax=x+Math.cos(angle)*r,ay=y+Math.sin(angle)*r+Math.sin(elapsed*9+i)*.85;
-      ctx.fillStyle='#10170d8a';
-      ctx.beginPath();ctx.ellipse(ax,ay+4,i?5.4:7,2.7,0,0,TAU);ctx.fill();
-      if(!art.troop(ctx,kind,ax,ay,i?19:30,Math.cos(angle)<0,unit.evolved&&i===0))
-        actor(ax,ay,5.6,tint,'#ebe1b3','#dfd2a7',kind==='cavalry'||kind==='archer');
+  function eachTroop(visit){
+    const counts=[0,0,0],counter=[0,0,0];
+    for(const kind of units.keys())counts[ring[kind]]++;
+    let index=0;
+    for(const unit of units.values()){
+      const layer=ring[unit.config[0]];
+      const [x,y]=formation(unit,index++,counts,counter);
+      counter[layer]++;
+      const allies=unit.evolved?9:Math.min(7,2+unit.level);
+      for(let i=0;i<allies;i++){
+        const angle=i*TAU/allies+elapsed*.5;
+        const r=i===0?0:10+unit.level;
+        visit(unit,x+Math.cos(angle)*r,y+Math.sin(angle)*r+Math.sin(elapsed*9+i)*.85,i,Math.cos(angle)<0);
+      }
     }
-    if(kind==='banner')path([x,y+4,x,y-14,x+9,y-11,x,y-7],'#efd288',1.4);
+  }
+  function drawTroop(unit,x,y,index,flip){
+    const kind=unit.config[0];
+    const tint=unit.evolved?'#f0c988':['#a9b666','#78aa9c','#bda374'][ring[kind]];
+    ctx.fillStyle='#10170d8a';
+    ctx.beginPath();ctx.ellipse(x,y+4,index?5.4:7,2.7,0,0,TAU);ctx.fill();
+    if(!art.troop(ctx,kind,x,y,index?19:30,flip,unit.evolved&&index===0))
+      actor(x,y,5.6,tint,'#ebe1b3','#dfd2a7',kind==='cavalry'||kind==='archer');
+    if(kind==='banner'&&index===0)path([x,y+4,x,y-14,x+9,y-11,x,y-7],'#efd288',1.4);
   }
   function drawEffect(fx){
     const {x,y,r,color,type,xx,yy,ttl,max}=fx;
@@ -848,27 +876,41 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report}) {
     ctx.fillStyle=color;ctx.fillText(name,x,y);
   }
   function miniMap(){
-    const size=64,x=width-size-11,y=102;
-    ctx.fillStyle='#141c14d9';ctx.fillRect(x,y,size,size);
+    const size=64,x=width-size-11,y=102,cx=x+32,cy=y+32;
+    const sin=Math.sin(heading),cos=Math.cos(heading);
+    function local(wx,wy){
+      const dx=(wx-player.x)*.045,dy=(wy-player.y)*.045;
+      return eyeMode?[-dx*sin+dy*cos,-dx*cos-dy*sin]:[dx,dy];
+    }
+    function mark(wx,wy,r,color){
+      const [mx,my]=local(wx,wy);
+      diamond(cx+clamp(mx,-28,28),cy+clamp(my,-28,28),r,color);
+    }
+    ctx.fillStyle='#141c14e6';ctx.fillRect(x,y,size,size);
     ctx.strokeStyle='#b7a16e';ctx.lineWidth=1;ctx.strokeRect(x,y,size,size);
-    for(const site of sites){
-      const px=clamp((site.x-player.x)*.038,-24,24),py=clamp((site.y-player.y)*.038,-24,24);
-      diamond(x+32+px,y+32+py,site.built?2:3,site.kind==='iron'?'#e2b679':'#a1e4bb');
+    if(eyeMode){
+      ctx.fillStyle='#d9c58828';
+      ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx-17,cy-27);ctx.lineTo(cx+17,cy-27);ctx.closePath();ctx.fill();
+      path([cx-2,cy-4,cx,cy-7,cx+2,cy-4],'#f7e9bb');
     }
+    for(const site of sites)mark(site.x,site.y,site.built?2:3,site.kind==='iron'?'#e2b679':'#a1e4bb');
     for(const [,wx,wy] of art.places){
-      const px=(wx-player.x)*.045,py=(wy-player.y)*.045;
-      if(Math.abs(px)<28&&Math.abs(py)<28)disc(x+32+px,y+32+py,2,'#bcb48c');
+      const [mx,my]=local(wx,wy);
+      if(Math.abs(mx)<28&&Math.abs(my)<28)disc(cx+mx,cy+my,2,'#bcb48c');
     }
-    if(bossEnemy?.active&&bossEnemy.boss>=0)diamond(x+32+clamp((bossEnemy.x-player.x)*.045,-28,28),y+32+clamp((bossEnemy.y-player.y)*.045,-28,28),3,'#ed855f');
-    for(const loot of gems.objects){
-      if(!loot.active||loot.relic<0)continue;
-      diamond(x+32+clamp((loot.x-player.x)*.045,-28,28),y+32+clamp((loot.y-player.y)*.045,-28,28),3,'#f8c96e');
-    }
-    disc(x+size/2,y+size/2,2.4,'#f7e9bb');
+    if(bossEnemy?.active&&bossEnemy.boss>=0)mark(bossEnemy.x,bossEnemy.y,3,'#ed855f');
+    for(const loot of gems.objects)if(loot.active&&loot.relic>=0)mark(loot.x,loot.y,3,'#f8c96e');
+    disc(cx,cy,2.4,'#f7e9bb');
   }
   function draw(){
     const left=cameraX-width/2,top=cameraY-height/2;
     ctx.setTransform(ratio,0,0,ratio,0,0);
+    if(eyeMode){
+      eye.draw(ctx,{width,height,player,heading,elapsed,shake,bossName,eachTroop,sites,
+        enemies:enemies.objects,gems:gems.objects,bolts:bolts.objects,effects:effects.objects});
+      miniMap();
+      return;
+    }
     ctx.save();
     ctx.translate(-left+(shake?Math.sin(elapsed*100)*shake*8:0),-top+(shake?Math.cos(elapsed*80)*shake*5:0));
     ctx.lineJoin='round';ctx.lineCap='round';
@@ -913,13 +955,7 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report}) {
     }
     ctx.lineWidth=1;
     for(const r of [29,53,82])disc(player.x,player.y,r,null,'#dfcc8033');
-    const counts=[0,0,0],counter=[0,0,0];
-    for(const kind of units.keys())counts[ring[kind]]++;
-    let index=0;
-    for(const unit of units.values()){
-      drawUnit(unit,index++,counts,counter);
-      counter[ring[unit.config[0]]]++;
-    }
+    eachTroop(drawTroop);
     const {x,y}=player;
     ctx.lineWidth=1.6;
     disc(x,y,17,'#23271b84',player.rage?'#ff9a56':'#e5d7a0');
@@ -941,7 +977,7 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report}) {
     nodes.age.style.width=elapsed/timing.duration*100+'%';
     nodes.score.textContent='◈ '+gold+'  ·  ⚔ '+kills;
     nodes.notice.textContent=elapsed<noticeUntil?notice:'';
-    nodes.help.hidden=elapsed>7;
+    nodes.help.hidden=elapsed>helpUntil;
     nodes.place.classList.toggle('show',elapsed<placeUntil);
     const bossActive=Boolean(bossEnemy?.active&&bossEnemy.boss>=0);
     nodes.boss.hidden=!bossActive;
@@ -991,13 +1027,32 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report}) {
     overlay.classList.remove('active');puck.style.transform='';
   }
   const release = event=>{if(event.pointerId===input.pointer)resetInput();};
+  function refreshView(){
+    const current=eyeMode?'Hükümdar gözünden':'Taktik görünüm';
+    const next=eyeMode?'Taktik görünüme geç':'Hükümdar gözüne geç';
+    root.dataset.camera=eyeMode?'eye':'tactical';
+    canvas.setAttribute('aria-label',current+' savaş alanı');
+    viewButton.innerHTML=icon(eyeMode?'map':'eye');
+    viewButton.title=next+' (V)';
+    viewButton.setAttribute('aria-label',next);
+    nodes.help.textContent=eyeMode?'Sürükle · Yukarı ilerle, sağa veya sola dön':'Sürükle · Sekiz yönde hareket et';
+    $('#battle-view-label').textContent=current;
+  }
+  function toggleView(){
+    if(paused||ended)return;
+    eyeMode=!eyeMode;
+    helpUntil=elapsed+6;
+    resetInput();
+    refreshView();
+    onCameraChange(eyeMode?'eye':'tactical');
+    canvas.focus({preventScroll:true});
+  }
   function keyDown(event){
     const key=event.key.toLowerCase();
     if((key==='escape'||key==='p')&&!paused){event.preventDefault();pause();return;}
     if(paused)return;
-    if(['a','w','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(key)){
-      event.preventDefault();keys.add(key);
-    }
+    if(key==='v'&&!event.repeat){event.preventDefault();toggleView();return;}
+    if(movementKeys.has(key)){event.preventDefault();keys.add(key);}
   }
   const keyUp=event=>keys.delete(event.key.toLowerCase());
   function resume(){
@@ -1026,6 +1081,7 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report}) {
     canvas.onpointerdown=canvas.onpointermove=canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=null;
     resetInput();root.hidden=true;
     $('#battle-mute').onclick=null;
+    viewButton.onclick=null;
     $('#main').closest('.layout').inert=false;
     $('.topbar').inert=false;
     sound.close();
@@ -1048,6 +1104,8 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report}) {
     mute.title=mute.ariaLabel=muted?'Sesi Aç':'Sesi Kapat';
     mute.ariaPressed=String(muted);
   };
+  viewButton.onclick=toggleView;
+  refreshView();
   visitRegions();
   addUnit(civ.units.find(unit=>unit[0]===leader[2]));
   resize();
