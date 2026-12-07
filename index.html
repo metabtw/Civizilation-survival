@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#151812">
+<title>Ötüken · Bozkırın Yükselişi</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="#baskent" aria-label="Ötüken Başkenti"><span class="crest" data-icon="wolf"></span><span><strong>ÖTÜKEN</strong><small>BOZKIRIN YÜKSELİŞİ</small></span></a>
+  <div class="top-resources"><span class="resource"><i data-icon="coin"></i><span><strong id="gold">640</strong><small>AKÇE</small></span></span><span class="resource"><i data-icon="star"></i><span><strong id="glory">0</strong><small>ŞAN</small></span></span><span class="rank"><i data-icon="flag"></i><span><strong id="rank">Oba Beyi</strong><small>DEVLET UNVANI</small></span></span></div>
+  <button id="settings" class="icon-button" title="Ayarlar" aria-label="Ayarlar" data-icon="settings"></button>
+</header>
+<div class="layout">
+<aside class="sidebar">
+  <div class="nav-group"><p>YÖNETİM</p><nav aria-label="Yönetim">
+    <a href="#baskent" data-page="baskent"><i data-icon="home"></i><span>Başkent</span></a>
+    <a href="#sefer" data-page="sefer"><i data-icon="swords"></i><span>Sefer Hazırlığı</span></a>
+  </nav></div>
+  <div class="nav-group"><p>HANEDAN</p><nav aria-label="Hanedan">
+    <a href="#kaganlar" data-page="kaganlar"><i data-icon="crown"></i><span>Liderler</span></a>
+    <a href="#medeniyetler" data-page="medeniyetler"><i data-icon="globe"></i><span>Medeniyetler</span></a>
+    <a href="#ansiklopedi" data-page="ansiklopedi"><i data-icon="book"></i><span>Birlik Rehberi</span></a>
+  </nav></div>
+  <div class="side-footer"><i data-icon="flag"></i><span><strong id="side-civ">Göktürk Kağanlığı</strong><small id="side-era">Oba Dönemi</small></span></div>
+</aside>
+<main id="main"></main>
+</div>
+<dialog id="dialog"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<section id="battle" hidden aria-label="Bozkır Seferi">
+  <div class="battle-frame">
+    <canvas id="field" aria-label="Savaş alanı" tabindex="0"></canvas>
+    <div class="battle-hud">
+      <div class="battle-top"><div class="battle-profile"><img id="battle-portrait" alt="" width="34" height="38"><div><strong id="battle-leader"></strong><div class="meter hp"><span></span></div><div class="meter xp"><span></span></div></div></div>
+      <div class="battle-time"><strong id="timer">00:00</strong><small id="era">Oba Dönemi</small><div class="meter age"><span></span></div></div>
+      <div class="battle-controls"><button id="battle-mute" class="icon-button" title="Sesi Kapat" aria-label="Sesi Kapat" data-icon="volume"></button><button id="pause" class="icon-button" title="Duraklat" aria-label="Duraklat">Ⅱ</button></div></div>
+      <div class="battle-meta"><div id="slots" aria-label="Sefer donanımı"></div><div id="score"></div></div>
+      <div id="boss-status" hidden><strong></strong><div class="meter"><span></span></div></div>
+      <div id="notice" role="status"></div>
+    </div>
+    <div id="battle-place"></div>
+    <div id="joystick"><span></span></div>
+    <div id="battle-help">Hareket etmek için sürükle · WASD / yön tuşları</div>
+  </div>
+</section>
+</body>
+</html>

@@ -1,0 +1,83 @@
+{
+  "buildings": [
+    ["Kurultay Otağı","Dördüncü seçim kartı ve yenileme hakkı.",150,"home"],
+    ["Demirci Atölyesi","Birlik hasarı ve zırh delme bonusu.",120,"hammer"],
+    ["Bengü Taşları","Daha çok Şan, yeni liderler ve medeniyetler.",160,"stone"],
+    ["Kervansaray","Daha çok Akçe ve daha sık demir madeni.",140,"coin"],
+    ["Şehir Surları","Başlangıç canı ve can yenilemesi.",180,"shield"]
+  ],
+  "civilizations": [
+    {
+      "name":"Göktürk Kağanlığı","label":"Göktürkler","capital":"Ötüken","icon":"wolf","unlock":[0,0],"tag":"Bozkırın Yükselişi","council":"Kurultay","stages":["Oba Dönemi","Kağanlık Dönemi","Cihan İmparatorluğu"],
+      "leaders":[["Bumin Kağan","Kuleleri 5 saniyede inşa eder.","guard",0],["İstemi Yabgu","%20 hızlıdır. Hareket ederken birlikler daha hızlı saldırır.","archer",2],["Bilge Kağan","Birlikler 4. seviyede evrimleşebilir.","bard",3],["Tomris Hatun","Kritik hasar +%40. Düşük canda geçici ölümsüzlük kazanır.","cavalry",4]],
+      "maps":[["Ötüken Ormanı","Sık çamlıklarla çevrili başkent ovası.","#394430"],["Orhun Vadisi","Nehir boyunca uzanan geniş akın yolları.","#394b40"],["İpek Yolu Geçidi","Kuru vadiler ve kervan güzergâhları.","#56503a"]],
+      "units":[
+        ["guard","Börü Muhafızları","Demirci Ocağı","Kürşad’ın Kırk Çerisi","İç halka · Yakındaki düşmanları geri iten kılıç darbeleri.","Dönen kalkan duvarı okları kırar ve düşmanları savurur.","shield",13,0.64],
+        ["archer","Bozkır Atlı Okçusu","Yay Ustası Çadırı","Turan Taktiği","Orta halka · En yakın hedefe hızlı oklar.","Süvariler hareket hattına ok yağmuru bırakır.","bow",15,0.54],
+        ["shaman","Kam Davulu","Kutsal Kayın Ağacı","Yada Taşı Fırtınası","Orta halka · Yakındaki düşmanları yavaşlatan davul.","Dondurur, şimşek çaktırır ve donmuş düşmanlar parçalanır.","spark",12,1.85],
+        ["cavalry","Kargılı Ağır Süvari","At Harası","Tümen Hücumu","Dış halka · Düşman hattını yaran süvari hücumu.","Geniş hücum hattı düşmanlara ve ardında kalanlara hasar verir.","swords",29,2.35],
+        ["banner","Gök Kurt Sancaktarı","Kurultay Sancağı","Bozkurt’un Çağrısı","Orta halka · Kritik vuruş şansı sağlar.","Her 15 saniyede 3 ruh kurdu en güçlü hedeflere saldırır ve lideri iyileştirir.","flag",42,2.7],
+        ["siege","Bozkır Mancınığı","Ergenekon Körüğü","Ateş Yağmuru Bataryası","Dış halka · Bir bölgeye patlayan kaya fırlatır.","Ateş yağmuru 4 saniye boyunca zemini yakar.","hammer",24,2.1],
+        ["bard","Ozan Kopuzu","Toygun Kazanı","Dede Korkut Destanı","Orta halka · Düşmanları sersemletir.","Zırh kırar ve her 50 düşmanda bir altın şok dalgası yayar.","star",12,1.4]
+      ]
+    },
+    {
+      "name":"Roma İmparatorluğu","bossNames":["Sınır Haydudu","İsyancı Legatus","Sınır Ordusu Komutanı","Roma’yı Kuşatan Ordu"],"decisions":[["Yardımcı Lejyonlar",["Yurttaşlık ver","Saldırı hızı +%20, hareket hızı −%10.",{"haste":0.2,"speed":-0.1}],["Haraç topla","+500 Altın ve bir Otağ seviyesi. Kısa süreli saldırganlık.",{"gold":500,"passive":1,"aggression":180}]],["Tiber Ticaret Yolu",["Tiber devriyesi kur","Tecrübe +%18, zırh +%5.",{"xp":0.18,"armor":0.05}],["Gümrük al","Sefer kazancı +%35. Ek suikastçı dalgaları.",{"reward":0.35,"assassins":1}]]],"buildings":["Senato Binası","Lejyon Atölyesi","Zafer Anıtı","Roma Pazarı","Roma Surları"],"label":"Romalılar","capital":"Roma","icon":"shield","unlock":[2,100],"tag":"Kartalın Gölgesi","council":"Senato","stages":["Cumhuriyet Muhafızları","Roma Lejyonları","Roma İmparatorluğu"],
+      "leaders":[["Augustus","Kuleleri 5 saniyede inşa eder.","guard",2]],
+      "maps":[["Tiber Ovası","Lejyonların toplanma alanı.","#41513c"]],
+      "units":[["guard","Lejyonerler","Roma Demircisi","Testudo Kalkan Duvarı","İç halka · Kılıç ve kalkanla hattı tutar.","Saldırıları sektiren kapalı kalkan duvarı.","shield",17,0.68],["archer","Yardımcı Okçular","Okçu Kışlası","Lejyon Yaylımı","Orta halka · Yardımcı birliklerin düzenli yaylımı.","Kesişen ok yağmuru düşman ilerleyişini durdurur.","bow",14,0.57],["siege","Balista","Mühendis Otağı","İmparatorluk Topçusu","Dış halka · Ağır alan saldırısı.","Kuşatma atışları sahayı ateşe verir.","hammer",29,1.95],["cavalry","Lejyon Atlıları","Atlı Kışlası","Demir Nal Hücumu","Dış halka · Lejyon süvarileri düşman hattına girer.","Ağır atlılar geniş bir hattı yarıp şok dalgası bırakır.","swords",27,2.2],["banner","Kartal Sancaktarı","Lejyon Kartalı","Kartalın Yemini","Orta halka · Sancak kritik vuruş şansını artırır.","Üç ruh güçlü hedefleri işaretler ve lideri iyileştirir.","flag",43,2.65]]
+    },
+    {
+      "name":"Vikingler","bossNames":["Kızıl Kurt","Rakip Jarl","Fiyort Komutanı","Kuzey İttifakı"],"decisions":[["Fiyorttaki Rakip Jarllar",["Yeminlerini kabul et","Saldırı hızı +%20, hareket hızı −%10.",{"haste":0.2,"speed":-0.1}],["Gümüşe el koy","+500 Altın ve bir Otağ seviyesi. Kısa süreli saldırganlık.",{"gold":500,"passive":1,"aggression":180}]],["Hedeby Liman Harcı",["Limanı açık tut","Tecrübe +%20 ve daha geniş toplama menzili.",{"xp":0.2,"magnet":12}],["Donanmayı donat","Hasar +%20. Düşmanlar 2 dakika daha saldırgan.",{"damage":0.2,"aggression":120}]]],"buildings":["Thing Salonu","Kuzey Dökümhanesi","Rün Anıtları","Liman Pazarı","Hedeby Palisadı"],"label":"Vikingler","capital":"Hedeby","icon":"swords","unlock":[3,230],"tag":"Kuzeyin Çağrısı","council":"Thing","stages":["Klan Dönemi","Jarl Dönemi","Kuzey Krallığı"],
+      "leaders":[["Freydís","Düşük canda öfke ve geçici ölümsüzlük kazanır.","guard",3]],
+      "maps":[["Kuzey Fiyordu","Sisli korular ve taşlık kıyılar.","#374b47"]],
+      "units":[["guard","Kalkan Taşıyıcıları","Baltacı Ocağı","Kuzey Kalkan Hattı","İç halka · Balta ve kalkan saldırıları.","Dönen kalkanlar okları parçalar.","shield",16,0.65],["shaman","Rün Bilgeleri","Rün Taşı","Fimbulvetr","Orta halka · Rünler düşmanları yavaşlatır.","Don ve şimşek kırılan düşmanlardan yayılır.","spark",14,1.8],["banner","Savaş Davulcusu","Uzun Ev","Kuzey Kurtları","Orta halka · Kritik vuruşları destekler.","Üç kurt güçlü hedefleri avlar ve lideri iyileştirir.","flag",45,2.7],["archer","Fiyort Avcıları","Avcı Barınağı","Kuzey Yaylımı","Orta halka · Avcılar yakın hedeflere ok yağdırır.","Hareket hattına ve çevrilen düşmanlara yaylım ateşi açar.","bow",14,0.56],["cavalry","Kuzey Atlıları","Jarl Ahırı","Buz Hattı Hücumu","Dış halka · Atlılar düşman saflarını yarar.","Geniş atlı hücum, yerinde kalıcı bir şok dalgası bırakır.","swords",28,2.24]]
+    },
+    {
+      "name":"Osmanlı İmparatorluğu","bossNames":["Akınbaşı","Rakip Uç Beyi","Sınır Tekfuru","Büyük Kuşatma Ordusu"],"decisions":[["Uç Boylarının Bağlılığı",["Beyleri birleştir","Saldırı hızı +%20, hareket hızı −%10.",{"haste":0.2,"speed":-0.1}],["Hazineye aktar","+500 Akçe ve bir Otağ seviyesi. Kısa süreli saldırganlık.",{"gold":500,"passive":1,"aggression":180}]],["Geçit Bacı",["Yol güvenliğini sağla","Sefer kazancı +%15, hareket hızı +%8.",{"reward":0.15,"speed":0.08}],["Bacı yükselt","+320 Akçe ve sefer kazancı +%22. Ek suikastçı dalgaları.",{"gold":320,"reward":0.22,"assassins":1}]]],"buildings":["Divan Otağı","Silahtar Atölyesi","Kitabe Meydanı","Yolcu Hanı","Bursa Surları"],"label":"Osmanlılar","capital":"Bursa","icon":"crown","unlock":[4,420],"tag":"Uçtan İmparatorluğa","council":"Divan","stages":["Uç Beyliği","Beylik Dönemi","İmparatorluk"],
+      "leaders":[["Osman Gazi","Hareket hâlindeyken hız ve saldırı hızı kazanır.","cavalry",4]],
+      "maps":[["Bithynia Geçidi","Sınır boylarını birbirine bağlayan ormanlık yamaçlar.","#48513a"]],
+      "units":[["cavalry","Akıncılar","At Harası","Uç Hücumu","Dış halka · Hızlı atlı hücum.","Geniş süvari hattı şok dalgası bırakır.","swords",28,2.05],["archer","Yeniçeri Okçuları","Yayhanesi","Ocak Yaylımı","Orta halka · Hızlı ok atışı.","Ok yağmuru liderin hareket hattını korur.","bow",17,0.58],["bard","Mehter Takımı","Sefer Otağı","Zafer Nevbeti","Orta halka · Düşmanları ritim dalgasıyla sersemletir.","Darbeler zırh kırar, zafer dalgası yayar.","star",14,1.38],["guard","Alp Muhafızları","Uç Demirhanesi","Alplerin Siperi","İç halka · Kalkanlı alpler saldırganları uzak tutar.","Çelik siper, düşman oklarını kırar ve sürüyü iter.","shield",15,0.65],["siege","Kuşatma Topçuları","Döküm Ocağı","Gürleyen Batarya","Dış halka · Bir bölgeyi ağır atışlarla vurur.","Atışlar zeminde dört saniye yanan ateş cepleri açar.","hammer",27,2.06]]
+    }
+  ],
+  "passives":[["Saldırı hızı","haste",0.12],["Hasar","damage",0.14],["Etki alanı","area",0.15],["Hareket hızı","speed",0.10],["Toplama menzili","magnet",18],["Mermi ve patlama alanı","volley",1],["Can ve zırh","armor",0.07]],
+  "mechanics":["archer","guard","shaman","cavalry","banner","siege","bard"],
+  "timing":{"duration":1200,"stages":[300,720],"capture":8,"sites":90,"bosses":[65,300,600,1140],"elites":100,"councils":[300,600,900]},
+  "enemies":[["Kurt",12,79,6],["Çapulcu",18,62,8],["Rakip Okçu",22,50,7],["Zırhlı Asker",38,46,12],["Suikastçı",24,107,10]],
+  "elite":["Ganimet Muhafızı",135,63,15],
+  "bosses":[["Kara Börü",160,67,13],["İsyancı Boy Beyi",520,44,20],["Öncü General",1200,42,24],["Büyük Kuşatma Ordusu",2400,38,28]],
+  "loadout":{"slots":5,"maxLevel":5},
+  "relics":[
+    ["Keçe Tılsımı","Can +16 ve saniyede 0,65 can yenileme.","spark",{"health":16,"regen":0.65}],
+    ["Bozkurt Mührü","Hasar +%26 ve saldırı hızı +%12.","wolf",{"damage":0.26,"haste":0.12}],
+    ["Demir Tuğ","Zırh +%20 ve kritik şansı +%12.","flag",{"armor":0.20,"crit":0.12}],
+    ["Altın Yay","Etki alanı +%25 ve 1 ek mermi.","bow",{"area":0.25,"volley":1}]
+  ],
+  "decisions":[
+    ["Esir Düşen Rakip Boy Beyleri",["Boyları birleştir","Saldırı hızı +%20, hareket hızı −%10.",{"haste":0.2,"speed":-0.1}],["Ganimete el koy","+500 Akçe ve bir Otağ seviyesi. 3 dakika boyunca düşmanlar %30 daha saldırgan.",{"gold":500,"passive":1,"aggression":180}]],
+    ["İpek Yolu Kervan Vergisi",["Kervanları koru","Taşlardan kazanılan tecrübe +%25.",{"xp":0.25}],["Ağır vergi uygula","Akçe ×1,5. Ek suikastçı dalgaları.",{"reward":0.5,"assassins":1}]],
+    ["Sınır Gözcüleri",["Nöbet tut","Zırh +%10, hareket hızı −%5.",{"armor":0.1,"speed":-0.05}],["Gözcüleri dağıt","Hareket hızı +%12. Zırh −%5.",{"speed":0.12,"armor":-0.05}]],
+    ["Kayıp At Sürüsü",["Atları dağıt","Hareket hızı +%15.",{"speed":0.15}],["Pazara gönder","+240 Akçe. Bir süre düşmanlar daha saldırgan.",{"gold":240,"aggression":100}]],
+    ["Başkentten Erzak",["Yaralılara ver","%40 can yenile.",{"heal":0.4}],["Erzağı takas et","+200 Akçe.",{"gold":200}]],
+    ["Bozkır Elçileri",["Antlaşma yap","Can yenilemesi ve toplama menzili artar.",{"regen":0.5,"magnet":12}],["Haraç iste","+350 Akçe. Ek suikastçı dalgaları.",{"gold":350,"assassins":1}]],
+    ["Yeni Ok Talimi",["Hız çalış","Saldırı hızı +%15.",{"haste":0.15}],["Güç çalış","Hasar +%17.",{"damage":0.17}]],
+    ["Kuşatma Hazırlığı",["Mevzi kur","Etki alanı +%22, hareket hızı −%7.",{"area":0.22,"speed":-0.07}],["Hızlı intikal","Hareket hızı +%14.",{"speed":0.14}]],
+    ["Ocak Ustaları",["Ustaları çağır","Bir Otağ seviyesi.",{"passive":1}],["Kömürü sat","+210 Akçe.",{"gold":210}]],
+    ["Geçit Pazarı",["Pazarı büyüt","Sefer kazancı +%20.",{"reward":0.2}],["Seferi destekle","Hasar +%12 ve %12 can yenile.",{"damage":0.12,"heal":0.12}]],
+    ["Sancak Töreni",["Toy düzenle","%30 can yenile.",{"heal":0.3}],["Askerleri eğit","Kritik şansı +%13.",{"crit":0.13}]],
+    ["Nehir Geçişi",["Köprü yap","Toplama menzili +30.",{"magnet":30}],["Sığlığı kullan","Hareket hızı +%10 ve hasar +%8.",{"speed":0.1,"damage":0.08}]],
+    ["Demir Fiyatı",["Stokları işle","Zırh +%15.",{"armor":0.15}],["Stokları sat","+300 Akçe. Zırh −%6.",{"gold":300,"armor":-0.06}]],
+    ["Fırtına Yaklaşıyor",["Otağlara çekil","%25 can yenile. Saldırı hızı −%5.",{"heal":0.25,"haste":-0.05}],["Hücum et","Hasar +%22. Düşmanlar bir süre daha saldırgan.",{"damage":0.22,"aggression":110}]],
+    ["Uzak Kapılar",["Kapıları aç","Tecrübe +%17.",{"xp":0.17}],["Kapıları koru","Zırh +%12.",{"armor":0.12}]],
+    ["Göç Yolu",["Obaları koru","Can yenilemesi artar.",{"regen":0.85}],["Yolu hızla aç","Hareket hızı +%16.",{"speed":0.16}]],
+    ["Yarış Atları",["Yarış düzenle","Kritik şansı +%18.",{"crit":0.18}],["Atları değiştir","Bir Otağ seviyesi.",{"passive":1}]],
+    ["Silah Deposu",["Silahları dağıt","Hasar +%14.",{"damage":0.14}],["Onarım yap","Zırh +%8 ve %15 can yenile.",{"armor":0.08,"heal":0.15}]],
+    ["Tüccar Anlaşması",["Ticareti genişlet","Sefer kazancı +%25.",{"reward":0.25}],["İz sürücüler tut","Toplama menzili +35.",{"magnet":35}]],
+    ["Çadır Ustaları",["Orduyla yürüsünler","Bir Otağ seviyesi.",{"passive":1}],["Başkentte kalsınlar","+250 Akçe.",{"gold":250}]],
+    ["Sonbahar Hasadı",["Yemekleri dağıt","%35 can yenile.",{"heal":0.35}],["Yemin töreni yap","Saldırı hızı +%12 ve hasar +%6.",{"haste":0.12,"damage":0.06}]],
+    ["Taş Ustalarının Talebi",["Yeni anıt dik","Tecrübe +%20.",{"xp":0.2}],["Sur taşlarını ayır","Zırh +%14.",{"armor":0.14}]],
+    ["Zorlu Gece",["Orduyu dinlendir","Can yenilemesi artar, hareket hızı −%5.",{"regen":1,"speed":-0.05}],["Gece yürüyüşü","Hareket hızı +%10 ve kritik şansı +%6.",{"speed":0.1,"crit":0.06}]],
+    ["Altın Sandığı",["Hazineye al","+400 Akçe. Ek suikastçı dalgaları.",{"gold":400,"assassins":1}],["Askerlere pay ver","Hasar +%16 ve zırh +%6.",{"damage":0.16,"armor":0.06}]],
+    ["Zafer Vaadi",["Öncüleri ödüllendir","Saldırı hızı +%18.",{"haste":0.18}],["İkmal hattını koru","Etki alanı +%20 ve %10 can yenile.",{"area":0.2,"heal":0.1}]]
+  ]
+}
