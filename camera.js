@@ -22,7 +22,12 @@ export function createEyeView(art){
   floor.width=640;
   floor.height=494;
   const floorContext=floor.getContext('2d',{alpha:false});
-  const visible=[];
+  const backdrop=document.createElement('canvas');
+  const backdropContext=backdrop.getContext('2d',{alpha:false});
+  let lastPose='';
+  const visible=[], entries=[], crowdCells=new Set();
+  const circlePoint={};
+  let floorX,floorY,floorFx,floorFy,terrainReady=false;
   const zone=art.mapIndex;
   const palette=['#6b714a','#65704c','#8b7650'];
   const landmarks=[
@@ -44,12 +49,13 @@ export function createEyeView(art){
   }
   let width,height,horizon,focal,eyeY,px,py,fx,fy,rx,ry;
 
-  function point(x,y,z=0){
+  function point(x,y,z=0,out={}){
     const dx=x-px,dy=y-py;
     const depth=dx*fx+dy*fy;
     if(depth<NEAR||depth>FAR)return null;
     const scale=focal/depth,side=dx*rx+dy*ry;
-    return {x:width/2+side*scale,y:horizon+(eyeY-z)*scale,depth,scale};
+    out.x=width/2+side*scale;out.y=horizon+(eyeY-z)*scale;out.depth=depth;out.scale=scale;
+    return out;
   }
   function fade(depth){
     return 1-.77*clamp((depth-285)/(FAR-285),0,1);
@@ -87,11 +93,14 @@ export function createEyeView(art){
   }
   function drawFloor(ctx){
     const sx=floor.width/FLOOR_WIDTH,sy=floor.height/FLOOR_DEPTH;
-    floorContext.resetTransform();
-    floorContext.fillStyle=palette[zone];
-    floorContext.fillRect(0,0,floor.width,floor.height);
-    floorContext.setTransform(rx*sx,fx*sy,ry*sx,fy*sy,floor.width/2-(px*rx+py*ry)*sx,-(px*fx+py*fy)*sy);
-    art.terrain(floorContext,px-860,py-860,1720,1720);
+    if(!terrainReady||floorX!==px||floorY!==py||floorFx!==fx||floorFy!==fy){
+      floorContext.resetTransform();
+      floorContext.fillStyle=palette[zone];
+      floorContext.fillRect(0,0,floor.width,floor.height);
+      floorContext.setTransform(rx*sx,fx*sy,ry*sx,fy*sy,floor.width/2-(px*rx+py*ry)*sx,-(px*fx+py*fy)*sy);
+      terrainReady=art.terrain(floorContext,px-860,py-860,1720,1720);
+      floorX=px;floorY=py;floorFx=fx;floorFy=fy;
+    }
     const base=horizon+eyeY*focal/FAR;
     for(let y=Math.ceil(base);y<height;){
       const step=y-base<44?3:5;
@@ -106,17 +115,29 @@ export function createEyeView(art){
     ctx.fillStyle=fog;ctx.fillRect(0,base,width,height-base);
     ctx.fillStyle='#2c281944';ctx.fillRect(0,base,width,height-base);
   }
+  function drawBackdrop(ctx,heading){
+    if(backdrop.width!==width||backdrop.height!==height){
+      backdrop.width=width;backdrop.height=height;lastPose='';
+    }
+    const pose=[Math.round(px*2),Math.round(py*2),Math.round(heading*400),Math.round(horizon),panorama.naturalWidth].join('/');
+    if(pose!==lastPose||!terrainReady){
+      drawSky(backdropContext,heading);
+      drawFloor(backdropContext);
+      lastPose=pose;
+    }
+    ctx.drawImage(backdrop,0,0);
+  }
   function groundCircle(ctx,x,y,r,color,span=TAU){
     const count=24;
     ctx.lineWidth=2;ctx.strokeStyle=color;ctx.beginPath();
-    let previous=null;
+    let previous=false;
     for(let i=0;i<=count;i++){
       const a=span*i/count;
-      const p=point(x+Math.cos(a)*r,y+Math.sin(a)*r);
-      if(!p){previous=null;continue;}
+      const p=point(x+Math.cos(a)*r,y+Math.sin(a)*r,0,circlePoint);
+      if(!p){previous=false;continue;}
       if(previous)ctx.lineTo(p.x,p.y);
       else ctx.moveTo(p.x,p.y);
-      previous=p;
+      previous=true;
     }
     ctx.stroke();
   }
@@ -124,7 +145,7 @@ export function createEyeView(art){
     const p=point(site.x,site.y);
     const col=site.kind==='iron'?'#e7bb71':'#b8eac2';
     groundCircle(ctx,site.x,site.y,51,col);
-    if(site.progress>0&&!site.built)groundCircle(ctx,site.x,site.y,55,'#fff0a4',TAU*Math.min(1,site.progress/8));
+    if(site.progress>0&&!site.built)groundCircle(ctx,site.x,site.y,55,'#fff0a4',TAU*Math.min(1,site.progress/site.need));
     if(!p)return;
     const mark=clamp(p.scale*9,3,16);
     const y=p.y-clamp(p.scale*38,18,height*.24);
@@ -135,12 +156,15 @@ export function createEyeView(art){
     }
   }
   function place(list,type,entity,x,y,troop){
-    const p=point(x,y);
+    const index=list.length;
+    const entry=entries[index]??(entries[index]={p:{}});
+    const p=point(x,y,0,entry.p);
     if(!p||p.x < -width*.38||p.x > width*1.38||p.y > height*1.36)return;
-    list.push({type,entity,p,troop});
+    entry.type=type;entry.entity=entity;entry.troop=troop;entry.detail=1;
+    list.push(entry);
   }
   function billboard(ctx,entry,elapsed,bossName){
-    const {type,entity,p,troop}=entry;
+    const {type,entity,p,troop,detail}=entry;
     const viewX=p.x,viewY=p.y;
     ctx.globalAlpha=fade(p.depth)*clamp((p.depth-NEAR)/23,0,1);
     if(type==='prop'){
@@ -154,9 +178,16 @@ export function createEyeView(art){
       const boss=entity.boss>=0;
       const scale=boss?77+entity.boss*9:entity.elite?65:entity.kind===0?38:49;
       const size=Math.min(height*.64,p.scale*scale);
-      ellipse(ctx,viewX,viewY,Math.min(size*.31,72),.25,'#13160a7d');
-      if(!art.enemy(ctx,entity,viewX,viewY-size*.18,size,false)){
-        ellipse(ctx,viewX,viewY-size*.53,size*.19,1.7,boss?'#643227':'#a2644e');
+      if(detail===0){
+        const w=Math.min(size*.34,55),h=size*.64;
+        ctx.fillStyle=entity.kind===0?'#544437':'#743e32';
+        ctx.fillRect(viewX-w/2,viewY-h*.72,w,h*.65);
+        ellipse(ctx,viewX,viewY-h*.78,Math.min(w*.42,17),1,entity.kind===0?'#716454':'#a16d4d');
+      }else{
+        ellipse(ctx,viewX,viewY,Math.min(size*.31,72),.25,'#13160a7d');
+        if(!art.enemy(ctx,entity,viewX,viewY-size*.18,size,false)){
+          ellipse(ctx,viewX,viewY-size*.53,size*.19,1.7,boss?'#643227':'#a2644e');
+        }
       }
       if(boss||entity.elite){
         label(ctx,boss?bossName(entity.boss):'Ganimet Muhafızı',viewX,viewY-size-7,boss?'#ffc498':'#e8d49e');
@@ -235,14 +266,27 @@ export function createEyeView(art){
       ctx.restore();
     }
   }
+  function crowdDetail(dense){
+    if(!dense)return;
+    crowdCells.clear();
+    let detail=0;
+    for(let i=visible.length-1;i>=0;i--){
+      const entry=visible[i];
+      if(entry.type!=='enemy'||entry.entity.boss>=0||entry.entity.elite)continue;
+      const {x,depth}=entry.p;
+      const cell=(Math.floor(x/22)+32)*64+Math.floor(Math.log2(depth)*6);
+      if(crowdCells.has(cell)){entry.detail=-1;continue;}
+      crowdCells.add(cell);
+      entry.detail=detail++<30?1:0;
+    }
+  }
   function draw(ctx,state){
-    const {player,heading,elapsed,shake,sites,enemies,gems,bolts,effects,bossName,eachTroop}=state;
+    const {player,heading,elapsed,shake,sites,enemies,gems,bolts,effectLayers,bossName,eachTroop}=state;
     width=state.width;height=state.height;px=player.x;py=player.y;
     horizon=height*.41+(player.moving?Math.sin(elapsed*9)*2:0)+Math.sin(elapsed*69)*shake*5;
     focal=width*.74;eyeY=EYE_HEIGHT;
     fx=Math.cos(heading);fy=Math.sin(heading);rx=-fy;ry=fx;
-    drawSky(ctx,heading);
-    drawFloor(ctx);
+    drawBackdrop(ctx,heading);
     visible.length=0;
     for(const prop of props)place(visible,'prop',prop,prop.x,prop.y);
     for(const site of sites){
@@ -253,9 +297,10 @@ export function createEyeView(art){
     for(const gem of gems)if(gem.active)place(visible,'gem',gem,gem.x,gem.y);
     eachTroop((unit,x,y,index)=>place(visible,'ally',unit,x,y,index));
     visible.sort((left,right)=>right.p.depth-left.p.depth);
-    for(const entry of visible)billboard(ctx,entry,elapsed,bossName);
+    crowdDetail(state.crowdSize>210&&state.lowResolution);
+    for(const entry of visible)if(entry.detail>=0)billboard(ctx,entry,elapsed,bossName);
     drawBolts(ctx,bolts);
-    drawEffects(ctx,effects);
+    for(const layer of effectLayers)drawEffects(ctx,layer);
     awareness(ctx,enemies);
     if(reins.naturalWidth){
       const w=width*1.09,h=w*reins.naturalHeight/reins.naturalWidth;

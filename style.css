@@ -226,3 +226,12 @@ dialog .option strong{font-size:16px}
   .battle-top{grid-template-columns:minmax(84px,1fr) minmax(65px,1fr) 97px;gap:4px}
   .battle-controls button{width:29px;padding:5px}
 }
+.capital-actions,.prep-links,.tier-select{display:flex;gap:8px;flex-wrap:wrap;margin-top:13px}
+.capital-actions+.section-title{margin-top:16px}
+.tier-select .chosen{background:#4a3d24;border-color:#c9a25d;color:#ffde9f}
+.challenge-card h4{margin:20px 0 8px;color:#e7d1a2}
+.challenge-card ol{margin:0;padding-left:21px;color:#efddbc}
+.challenge-card li{margin:.25em 0}
+#boss-status small{display:block;margin-top:4px;line-height:1.15;color:#f0ce9d;font-size:9px}
+#boss-status:has(small:not(:empty)){width:min(69%,275px)}
+@media(max-width:600px){.capital-actions .secondary,.prep-links .secondary,.tier-select .secondary{font-size:11px;padding-inline:9px;min-height:35px}}

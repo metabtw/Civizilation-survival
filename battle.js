@@ -1,69 +1,17 @@
+import {buildGrid,pool} from './sim.js';
+import {captureTime,fixedStep,INTRO_SECONDS,runRandom,shuffle,synergies} from './rules.js';
 import {icon} from './icons.js';
 import {battleArt,portraitIndex,portraitUrl} from './visuals.js';
 import {createSound} from './sound.js';
 import {createEyeView} from './camera.js';
 const TAU = Math.PI * 2;
 const EDGE = 2100;
-const CELL = 100;
-const GRID = 46;
 const movementKeys=new Set(['a','w','s','d','q','e','arrowup','arrowdown','arrowleft','arrowright']);
 const ring = {guard:0,archer:1,shaman:1,banner:1,bard:1,cavalry:2,siege:2};
 const clamp = (value,min,max) => Math.max(min,Math.min(max,value));
 const distance = (ax,ay,bx,by) => (ax-bx)**2+(ay-by)**2;
-const shuffle = values => {
-  for(let i=values.length-1;i>0;i--){
-    const j=Math.floor(Math.random()*(i+1));
-    [values[i],values[j]]=[values[j],values[i]];
-  }
-  return values;
-};
 function clock(seconds){
   return String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(Math.floor(seconds%60)).padStart(2,'0');
-}
-function pool(size, factory) {
-  const objects=Array.from({length:size},(_,index)=>({...factory(),index,active:false}));
-  const free=objects.slice().reverse();
-  return {
-    objects,
-    take(){
-      const item=free.pop();
-      if(item) item.active=true;
-      return item;
-    },
-    release(item){
-      if(!item.active) return;
-      item.active=false;
-      free.push(item);
-    },
-  };
-}
-function buildGrid(enemies) {
-  const heads=new Int32Array(GRID*GRID);
-  const cell = value=>clamp(Math.floor((value+EDGE)/CELL),0,GRID-1);
-  return {
-    rebuild(){
-      heads.fill(-1);
-      for(const enemy of enemies){
-        if(!enemy.active) continue;
-        const index=cell(enemy.y)*GRID+cell(enemy.x);
-        enemy.next=heads[index];
-        heads[index]=enemy.index;
-      }
-    },
-    query(x,y,r,visit){
-      const right=cell(x+r),bottom=cell(y+r),left=cell(x-r);
-      for(let row=cell(y-r);row<=bottom;row++){
-        for(let column=left;column<=right;column++){
-          let index=heads[row*GRID+column];
-          while(index>=0){
-            const enemy=enemies[index];
-            if(enemy.active && visit(enemy)===false) return;
-            index=enemy.next;
-          }
-        }
-      }
-    },
-  };
 }
 function terrain(color) {
   const tile=document.createElement('canvas');
@@ -93,18 +41,23 @@ function terrain(color) {
   }
   return tile;
 }
-export function createBattle({data,civ,leader,map,profile,showDialog,report,onCameraChange}) {
+export function createBattle({data,civ,leader,map,profile,showDialog,report,onCameraChange,run,onLevel,onProgress}) {
   const $=selector=>document.querySelector(selector);
   const root=$('#battle'), canvas=$('#field'), ctx=canvas.getContext('2d',{alpha:false});
   const pattern=ctx.createPattern(terrain(map[2]),'repeat');
   const overlay=$('#joystick'), puck=overlay.firstElementChild;
   const nodes={time:$('#timer'),era:$('#era'),notice:$('#notice'),slots:$('#slots'),score:$('#score'),
     hp:$('.hp span'),xp:$('.xp span'),age:$('.age span'),help:$('#battle-help'),boss:$('#boss-status'),place:$('#battle-place')};
-  const enemies=pool(720,()=>({x:0,y:0,hp:0,max:0,r:0,speed:0,damage:0,next:-1,slow:0,stun:0,armor:0,shot:0,kind:0,boss:-1,elite:false,hit:0}));
+  const enemies=pool(720,()=>({x:0,y:0,hp:0,max:0,r:0,speed:0,damage:0,next:-1,slow:0,stun:0,armor:0,shot:0,kind:0,boss:-1,elite:false,hit:0,pushX:0,pushY:0}));
   const gems=pool(1500,()=>({x:0,y:0,value:0,chest:false,relic:-1}));
   const bolts=pool(1050,()=>({x:0,y:0,vx:0,vy:0,ttl:0,damage:0,enemy:false}));
-  const effects=pool(240,()=>({x:0,y:0,xx:0,yy:0,r:0,ttl:0,max:0,color:'',type:'ring',damage:0,tick:0,value:0}));
-  const grid=buildGrid(enemies.objects);
+  const makeEffect=()=>({x:0,y:0,xx:0,yy:0,r:0,ttl:0,max:0,color:'',type:'ring',damage:0,tick:0,value:0,source:''});
+  const effects=pool(96,makeEffect,true);
+  const vfx=pool(300,makeEffect);
+  const effectLayers=[effects.objects,vfx.objects];
+  const random=runRandom(run.seed);
+  const intro=run.mode==='intro';
+  const grid=buildGrid(enemies.objects,EDGE);
   const units=new Map();
   const items=new Map();
   const sites=[];
@@ -120,11 +73,22 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report,onCa
   const rider=leader[0]==='İstemi Yabgu'||leader[0]==='Osman Gazi';
   const berserk=leader[0]==='Tomris Hatun'||leader[0]==='Freydís';
   const threshold=civIndex===0&&leaderIndex===2?4:5;
-  const {timing,loadout}=data;
+  const {loadout}=data;
+  const baseTiming=data.timing;
+  const timing={
+    intro:{duration:INTRO_SECONDS,stages:[Infinity,Infinity],sites:Infinity,elites:Infinity,bosses:[],councils:[]},
+    daily:{...baseTiming,duration:300,stages:[90,205],sites:68,elites:85,bosses:[45,110,202,260],councils:[69,148,224]},
+    weekly:{...baseTiming,duration:480,stages:[135,345],sites:88,elites:95,bosses:[58,180,319,426],councils:[110,240,370]}
+  }[run.mode]||baseTiming;
+  const threat=data.mapThreats[art.mapIndex];
+  const tier=Math.max(1,run.tier||1);
+  const activeSynergies=[];
+  const councilChoices=[];
+  const startMax=100+buildings[4]*12;
   const sound=createSound(profile);
   const keys=new Set();
   const input={pointer:null,x:0,y:0,dx:0,dy:0};
-  const player={x:art.places[0][1],y:art.places[0][2],max:100+buildings[4]*12,hp:100+buildings[4]*12,hit:0,moving:false,angle:0,rage:0,rageSpent:false};
+  const player={x:art.places[0][1],y:art.places[0][2],max:startMax,hp:startMax,hit:0,moving:false,angle:0,rage:0,rageSpent:false};
   let width,height,ratio,cameraX=player.x,cameraY=player.y;
   let heading=Math.atan2(art.places[1][2]-player.y,art.places[1][1]-player.x);
   let eyeMode=profile.cameraMode!=='tactical', helpUntil=8;
@@ -133,8 +97,11 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report,onCa
   let nextSite=timing.sites,nextBoss=0,nextElite=timing.elites,nextCouncil=0,decisionNumber=0;
   let aggression=0,noticeUntil=5,rerolls=buildings[0],notice='Sancağını koru';
   let lastPickupSound=-1, placeIndex=-1, placeUntil=0, bossEnemy, shake=0;
-  const decisions=[0,1,...shuffle(data.decisions.slice(2).map((_,i)=>i+2))];
-  const shownCouncils=new Set();
+  const decisions=shuffle(data.decisions.map((_,i)=>i),random.council);
+  let introBeat=0,bossKills=0,retreatSeconds=0,retreated=false,soundStarted=false;
+  const step=fixedStep(update);
+  const maxRatio=Math.min(2,window.devicePixelRatio||1);
+  let smoothMs=16.7,lastScaleCheck=0;
   let lastAttackSound=-1;
   const decor=Array.from({length:210},(_,i)=>{
     const x=Math.sin(i*45.513)*EDGE, y=Math.cos(i*61.87)*EDGE;
@@ -142,7 +109,7 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report,onCa
   });
 
   function resize(){
-    ratio=Math.min(2,window.devicePixelRatio||1);
+    ratio??=maxRatio;
     width=canvas.clientWidth;
     height=canvas.clientHeight;
     canvas.width=width*ratio;
@@ -151,7 +118,16 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report,onCa
   function addUnit(config) {
     const current=units.get(config[0]);
     if(current) current.level=Math.min(loadout.maxLevel,current.level+1);
-    else if(units.size<loadout.slots) units.set(config[0],{config,level:1,cooldown:.25,evolved:false,dogs:0,nextWave:50});
+    else if(units.size<loadout.slots){
+      units.set(config[0],{config,level:1,cooldown:.25,evolved:false,nextWave:50,x:0,y:0});
+      for(const synergy of synergies){
+        if(!activeSynergies.includes(synergy)&&synergy.units.every(kind=>units.has(kind))){
+          activeSynergies.push(synergy);
+          announce('Sinerji · '+synergy.name,4);
+          sound.play('capture');
+        }
+      }
+    }
   }
   function itemLevel(config){
     return items.get(config[0])?.level || 0;
@@ -193,11 +169,12 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report,onCa
   function announce(text,seconds=3){notice=text;noticeUntil=elapsed+seconds;}
   function stage(){return elapsed>=timing.stages[1]?2:elapsed>=timing.stages[0]?1:0;}
   function bossName(index){return civ.bossNames?.[index] || data.bosses[index][0];}
-  function flash(type,x,y,r,color,ttl=.33,xx=x,yy=y,damage=0){
-    const fx=effects.take();
-    if(!fx) return;
+  function flash(type,x,y,r,color,ttl=.33,xx=x,yy=y,damage=0,source=''){
+    const gameplay=type==='hazard'||type==='fire';
+    const fx=(gameplay?effects:vfx).take();
+    if(!fx)return;
     fx.type=type;fx.x=x;fx.y=y;fx.xx=xx;fx.yy=yy;fx.r=r;fx.color=color;
-    fx.ttl=fx.max=ttl;fx.damage=damage;fx.tick=0;fx.value=0;
+    fx.ttl=fx.max=ttl;fx.damage=damage;fx.tick=0;fx.value=0;fx.source=source;
     return fx;
   }
   function addGem(x,y,value,chest=false,relic=-1){
@@ -205,39 +182,42 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report,onCa
     if(!gem){if(chest)pending.push({type:'chest',relic});else xp+=value*(1+buffs.xp+.08*buildings[2]);return;}
     gem.x=x;gem.y=y;gem.value=value;gem.chest=chest;gem.relic=relic;
   }
-  function shoot(x,y,xx,yy,damage,enemy=false){
+  function shoot(x,y,xx,yy,damage,enemy=false,source=''){
     const bolt=bolts.take();
     if(!bolt) return;
     const angle=Math.atan2(yy-y,xx-x),speed=enemy?165:340;
     bolt.x=x;bolt.y=y;bolt.vx=Math.cos(angle)*speed;bolt.vy=Math.sin(angle)*speed;
-    bolt.ttl=enemy?2.3:1.05;bolt.damage=damage;bolt.enemy=enemy;
+    bolt.ttl=enemy?2.3:1.05;bolt.damage=damage;bolt.enemy=enemy;bolt.source=source;
   }
-  function spawn(kind,x,y,boss=-1,elite=false){
+  function spawn(kind,x,y,boss=-1,elite=false,threatened=false){
     const enemy=enemies.take();
     if(!enemy) return;
     const base=boss>=0?data.bosses[boss]:elite?data.elite:data.enemies[kind];
     const era=stage();
     enemy.x=clamp(x,-EDGE,EDGE);enemy.y=clamp(y,-EDGE,EDGE);
-    enemy.max=enemy.hp=base[1]*(boss>=0?1:1+elapsed/790+era*.26);
-    enemy.speed=base[2];enemy.damage=base[3];enemy.kind=kind;enemy.boss=boss;enemy.elite=elite;
+    enemy.max=enemy.hp=base[1]*(boss>=0?1:1+elapsed/790+era*.26)*(1+(tier-1)*.16);
+    enemy.speed=base[2]*(1+(tier-1)*.035)*(threatened?threat[2]:1);enemy.damage=base[3]*(1+(tier-1)*.06);enemy.kind=kind;enemy.boss=boss;enemy.elite=elite;
     enemy.r=boss>=0?18+boss*3:elite?15:kind===0?7:8+kind;
-    enemy.slow=0;enemy.stun=0;enemy.hit=0;enemy.armor=kind===3?.24:boss>=0?.2:0;
-    enemy.shot=1.1+Math.random();
+    enemy.slow=0;enemy.stun=0;enemy.hit=0;enemy.pushX=0;enemy.pushY=0;enemy.armor=kind===3?.24:boss>=0?.2:0;
+    enemy.shot=1.1+((Math.round(x*31+y*17)&255)/255);
     activeEnemies++;
     if(boss>=0)bossEnemy=enemy;
   }
-  function around(kind,boss=-1,elite=false) {
-    const angle=Math.random()*TAU;
-    const r=boss>=0?Math.min(width*.44,190):Math.min(width,height)*.61+72+Math.random()*105;
-    spawn(kind,player.x+Math.cos(angle)*r,player.y+Math.sin(angle)*r,boss,elite);
+  function around(kind,boss=-1,elite=false,enabled=true,threatened=false) {
+    const angle=random.spawn()*TAU;
+    const margin=random.spawn();
+    const r=boss>=0?166:226+margin*105;
+    if(enabled)spawn(kind,player.x+Math.cos(angle)*r,player.y+Math.sin(angle)*r,boss,elite,threatened);
   }
-  function hit(enemy,amount,critical=false){
+  function hit(enemy,amount,critical=false,source=''){
     if(!enemy.active) return;
-    const damage=amount*(1-Math.max(0,enemy.armor-buildings[1]*.035));
+    const weakness=enemy.boss>=0?data.bossWeaknesses[enemy.boss]:null;
+    const weak=weakness?.[0].includes(source);
+    const damage=amount*(weak?1+weakness[1]:1)*(1-Math.max(0,enemy.armor-buildings[1]*.035));
     enemy.hp-=damage;
     enemy.hit=.14;
     if(critical || enemy.boss>=0){
-      const fx=flash('number',enemy.x,enemy.y,0,critical?'#ffcf75':'#fff3cd',.45);
+      const fx=flash('number',enemy.x,enemy.y,0,weak?'#97f5c0':critical?'#ffcf75':'#fff3cd',.45);
       if(fx) fx.value=Math.round(damage);
     }
     if(critical || enemy.index%7===0)flash('spark',enemy.x,enemy.y,8,'#ffd395',.21);
@@ -253,9 +233,9 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report,onCa
       flash('ring',enemy.x,enemy.y,112,'#ffd976',.85);
       sound.play('bossDown');
       if(bossEnemy===enemy)bossEnemy=enemies.objects.find(candidate=>candidate.active&&candidate.boss>=0);
-      shake=.42;
+      if(profile.shake)shake=.42;
       announce(data.relics[enemy.boss][0]+' düştü',4);
-      if(enemy.boss>0)queueCouncil('boss'+enemy.boss);
+      bossKills++;
     } else if(enemy.elite){
       addGem(enemy.x,enemy.y,10,true);
       addGem(enemy.x+13,enemy.y-7,10);
@@ -265,11 +245,11 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report,onCa
       blast(enemy.x,enemy.y,38,amount*.32,other=>{other.slow=Math.min(other.slow,elapsed);});
     }
   }
-  function blast(x,y,size,damage,modifier=()=>{}){
+  function blast(x,y,size,damage,modifier,source){
     grid.query(x,y,size,enemy=>{
       if(distance(x,y,enemy.x,enemy.y)>size*size) return;
-      modifier(enemy);
-      hit(enemy,damage);
+      modifier?.(enemy);
+      hit(enemy,damage,false,source);
     });
   }
   function nearest(x,y,range){
@@ -290,49 +270,52 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report,onCa
     });
     return sorted;
   }
-  function queueCouncil(id){
-    if(shownCouncils.has(id)) return;
-    shownCouncils.add(id);
-    pending.push({type:'council'});
-  }
   function injury(damage){
     if(player.hit>0 || player.rage>0) return;
-    player.hp-=damage*(1-clamp(buffs.armor+buildings[4]*.025+(units.has('guard')?.085:0),-.25,.72));
+    const guardArmor=units.has('guard')?(civIndex===1?.235:.085):0;
+    const armor=activeSynergies.reduce((total,synergy)=>total+(synergy.armor||0),buffs.armor+buildings[4]*.025+guardArmor);
+    player.hp=Math.max(intro?1:-Infinity,player.hp-damage*(1-clamp(armor,-.25,.72)));
     player.hit=.42;
     if(berserk && player.hp<=player.max*.3 && !player.rageSpent){
       player.rageSpent=true;player.rage=6;player.hp=Math.max(player.hp,player.max*.16);
       announce('Öfke · 6 saniye',6);
     }
     sound.play('hurt');
-    shake=.24;
+    if(profile.shake)shake=.24;
+    if(profile.vibration)navigator.vibrate?.(35);
   }
   function formation(unit, index, counts, position){
     const kind=unit.config[0], layer=ring[kind];
     const total=counts[layer];
     const angle=position[layer]*TAU/total+elapsed*(layer%2?-.5:.65)+layer*.85+index*.06;
     const radius=[29,53,82][layer];
-    return [player.x+Math.cos(angle)*radius,player.y+Math.sin(angle)*radius];
+    unit.x=player.x+Math.cos(angle)*radius;
+    unit.y=player.y+Math.sin(angle)*radius;
   }
   function useUnit(unit,x,y){
     const [kind,,,,,,,baseDamage,interval]=unit.config;
     const target=nearest(x,y,kind==='guard'?106:300);
     if(kind==='banner' && !unit.evolved) return;
     if(!target && !['guard','shaman','bard'].includes(kind)) return;
-    const size=1+buffs.area+buffs.volley*.07;
-    const critical=Math.random()<.08+buffs.crit+(units.has('banner')?.07+.025*units.get('banner').level:0);
-    const power=baseDamage*(1+(unit.level-1)*.37+buffs.damage+buildings[1]*.1)*(critical?(berserk?2.24:1.6):1)*(player.rage>0?1.55:1)*(unit.evolved?1.45:1);
+    const bonus=activeSynergies.filter(synergy=>synergy.units.includes(kind));
+    const bonusPower=bonus.reduce((total,synergy)=>total+(synergy.power||0),0);
+    const bonusArea=bonus.reduce((total,synergy)=>total+(synergy.area||0),0);
+    const fury=civIndex===2&&player.hp/player.max<.45?.25:0;
+    const size=1+buffs.area+buffs.volley*.07+bonusArea+(civIndex===3&&kind==='siege'?.3:0);
+    const critical=random.combat()<.08+buffs.crit+(units.has('banner')?.07+.025*units.get('banner').level:0);
+    const power=baseDamage*(1+(unit.level-1)*.37+buffs.damage+buildings[1]*.1+bonusPower+fury)*(critical?(berserk?2.24:1.6):1)*(player.rage>0?1.55:1)*(unit.evolved?1.45:1);
     const {evolved}=unit;
     const aura=sites.some(site=>site.built&&site.kind!=='iron'&&distance(player.x,player.y,site.x,site.y)<147**2);
-    unit.cooldown=interval/Math.max(.5,1+buffs.haste+(aura?.25:0)+(rider&&player.moving?.2:0));
+    unit.cooldown=interval/Math.max(.5,1+buffs.haste+(aura?.25:0)+(rider&&player.moving?.2:0)+(civIndex===0&&kind==='archer'&&player.moving?.2:0));
     if(target && elapsed-lastAttackSound>.18){sound.play(kind);lastAttackSound=elapsed;}
     if(kind==='archer'){
-      for(let i=0;i<1+Math.min(2,buffs.volley);i++) shoot(x,y,target.x+i*20,target.y,power);
+      for(let i=0;i<1+Math.min(2,buffs.volley);i++) shoot(x,y,target.x+i*20,target.y,power,false,kind);
       if(evolved){
         const bx=player.x-Math.cos(player.angle)*53, by=player.y-Math.sin(player.angle)*53;
-        if(player.moving) flash('fire',bx,by,44*size,'#cbdd87',2.2,bx,by,power*.21);
+        if(player.moving) flash('fire',bx,by,44*size,'#cbdd87',2.2,bx,by,power*.21,kind);
         for(let i=0;i<4;i++){
           const theta=i*TAU/4+elapsed;
-          shoot(target.x+Math.cos(theta)*72,target.y+Math.sin(theta)*72,target.x,target.y,power*.55);
+          shoot(target.x+Math.cos(theta)*72,target.y+Math.sin(theta)*72,target.x,target.y,power*.55,false,kind);
         }
       }
     }
@@ -343,7 +326,7 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report,onCa
         const dx=enemy.x-player.x,dy=enemy.y-player.y,dis=Math.hypot(dx,dy)||1;
         const push=evolved?35:14;
         if(enemy.boss<0){enemy.x+=dx/dis*push;enemy.y+=dy/dis*push;}
-      });
+      },kind);
     }
     if(kind==='shaman'||kind==='bard'){
       const radius=(evolved?146:90)*size,tint=kind==='shaman'?'#b5e6ef':'#dfcb96';
@@ -351,21 +334,21 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report,onCa
       blast(player.x,player.y,radius,power,enemy=>{
         if(kind==='shaman'){enemy.slow=elapsed+(evolved?3.3:1.8);if(evolved)enemy.stun=elapsed+1.2;}
         else {enemy.stun=elapsed+.3;if(evolved)enemy.armor=0;}
-      });
+      },kind);
       if(kind==='shaman'&&evolved&&target) flash('beam',target.x-20,target.y-240,4,tint,.32,target.x,target.y);
     }
     if(kind==='cavalry'){
       const yLine=target.y,tolerance=(evolved?62:32)*size;
       const start=player.x-360,end=player.x+360;
       flash('charge',start,yLine,tolerance,'#facd85',.48,end,yLine);
-      grid.query(player.x,yLine,380,enemy=>{if(Math.abs(enemy.y-yLine)<tolerance)hit(enemy,power,critical);});
-      if(evolved) flash('fire',target.x,yLine,74,'#e7ab62',1.1,target.x,yLine,power*.26);
+      grid.query(player.x,yLine,380,enemy=>{if(Math.abs(enemy.y-yLine)<tolerance)hit(enemy,power,critical,kind);});
+      if(evolved) flash('fire',target.x,yLine,74,'#e7ab62',1.1,target.x,yLine,power*.26,kind);
     }
     if(kind==='banner'&&evolved){
       unit.cooldown=15;
       heavyTargets().forEach((enemy,i)=>{
         flash('wolf',x+i*14,y,10,'#c9eff6',.75,enemy.x,enemy.y);
-        hit(enemy,power*2,critical);
+        hit(enemy,power*2,critical,kind);
         player.hp=Math.min(player.max,player.hp+player.max*.028);
       });
     }
@@ -373,8 +356,8 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report,onCa
       const radius=(evolved?62:47)*size;
       flash('ring',target.x,target.y,radius,'#ffb879',.52);
       flash('beam',x,y-55,3,'#ffc18a',.35,target.x,target.y);
-      blast(target.x,target.y,radius,power);
-      if(evolved) for(let i=-1;i<=1;i++) flash('fire',target.x+i*44,target.y+Math.abs(i)*28,radius*.7,'#ee8f53',4,0,0,power*.26);
+      blast(target.x,target.y,radius,power,undefined,kind);
+      if(evolved) for(let i=-1;i<=1;i++) flash('fire',target.x+i*44,target.y+Math.abs(i)*28,radius*.7,'#ee8f53',4,0,0,power*.26,kind);
     }
   }
   function walk(dt){
@@ -401,6 +384,11 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report,onCa
       player.x=clamp(player.x+Math.cos(player.angle)*speed*dt,-EDGE,EDGE);
       player.y=clamp(player.y+Math.sin(player.angle)*speed*dt,-EDGE,EDGE);
     }
+    const danger=!retreated&&player.moving&&nearest(player.x,player.y,86);
+    if(danger&&(danger.x-player.x)*Math.cos(player.angle)+(danger.y-player.y)*Math.sin(player.angle)<-12){
+      retreatSeconds+=dt;
+      if(retreatSeconds>=.5)retreated=true;
+    }else retreatSeconds=0;
     player.hit=Math.max(0,player.hit-dt);
     player.rage=Math.max(0,player.rage-dt);
     player.hp=Math.min(player.max,player.hp+dt*(buildings[4]*.43+buffs.regen));
@@ -430,8 +418,10 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report,onCa
     }
     sound.play('drum');
   }
+  let separationTurn=0;
   function updateEnemies(dt){
     grid.rebuild();
+    separationTurn^=1;
     for(const enemy of enemies.objects){
       if(!enemy.active) continue;
       const dx=player.x-enemy.x,dy=player.y-enemy.y,dist=Math.hypot(dx,dy)||1;
@@ -439,13 +429,8 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report,onCa
       if(enemy.kind===2 && enemy.boss<0 && dist<155){
         vx*=dist<112?-.74:0;vy*=dist<112?-.74:0;
       }
-      let samples=0,inspected=0;
-      grid.query(enemy.x,enemy.y,25,other=>{
-        if(samples>=12||inspected++>=36) return false;
-        if(other===enemy) return;
-        const bx=enemy.x-other.x,by=enemy.y-other.y,d=bx*bx+by*by;
-        if(d>0&&d<(enemy.r+other.r+3)**2){vx+=bx*.045;vy+=by*.045;samples++;}
-      });
+      if((enemy.index&1)===separationTurn)grid.separate(enemy);
+      vx+=enemy.pushX;vy+=enemy.pushY;
       const rate=enemy.speed*(aggression>elapsed?1.3:1)*(enemy.slow>elapsed?.44:1);
       if(enemy.stun<elapsed){
         enemy.x=clamp(enemy.x+vx*rate*dt,-EDGE,EDGE);
@@ -469,14 +454,14 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report,onCa
       const near=distance(player.x,player.y,site.x,site.y)<51**2;
       if(!site.built){
         site.progress=near?site.progress+dt:0;
-        const time=builder&&site.kind!=='iron'?5:timing.capture;
+        const time=site.need;
         if(site.progress>=time){
           site.built=true;
           site.turn=0;
           gold+=25;
           announce(site.kind==='iron'?'Savaş Demirhanesi kuruldu':'Gözcü Kulesi kuruldu');
           sound.play('capture');
-          const structure=shuffle(civ.units.filter(unit=>!itemLevel(unit) && canUpgradeItem(unit)))[0];
+          const structure=shuffle(civ.units.filter(unit=>!itemLevel(unit) && canUpgradeItem(unit)),random.field)[0];
           if(structure) addPassive(structure);
         } else if(near) announce(site.label+' · '+Math.max(1,Math.ceil(time-site.progress))+' sn',.15);
       } else if(site.kind==='iron'){
@@ -507,7 +492,7 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report,onCa
       } else {
         grid.query(bolt.x,bolt.y,20,enemy=>{
           if(!bolt.active || distance(enemy.x,enemy.y,bolt.x,bolt.y)>(enemy.r+5)**2) return;
-          hit(enemy,bolt.damage);
+          hit(enemy,bolt.damage,false,bolt.source);
           bolts.release(bolt);
           return false;
         });
@@ -540,21 +525,22 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report,onCa
       fx.ttl-=dt;
       if(fx.type==='fire'){
         fx.tick-=dt;
-        if(fx.tick<=0){blast(fx.x,fx.y,fx.r,fx.damage);fx.tick=.43;}
+        if(fx.tick<=0){blast(fx.x,fx.y,fx.r,fx.damage,undefined,fx.source);fx.tick=.43;}
       }
       if(fx.ttl<=0){
         if(fx.type==='hazard'&&distance(fx.x,fx.y,player.x,player.y)<fx.r**2) injury(fx.damage);
         effects.release(fx);
       }
     }
+    for(const fx of vfx.objects)if(fx.active&&(fx.ttl-=dt)<=0)vfx.release(fx);
   }
   function schedule(){
     if(elapsed>=nextSite){
-      const angle=Math.random()*TAU;
+      const angle=random.field()*TAU;
       const landmark=sites.length===0?art.places[1]:null;
-      const kind=Math.random()<.43+buildings[3]*.07?'iron':Math.random()<.5?'spring':'mound';
+      const kind=random.field()<Math.min(.9,.43+buildings[3]*.07)?'iron':random.field()<.5?'spring':'mound';
       const label=kind==='iron'?'Demir Madeni':kind==='spring'?'Kutsal Pınar':'Eski Kurgan';
-      sites.push({x:landmark?landmark[1]:clamp(player.x+Math.cos(angle)*260,-EDGE+60,EDGE-60),y:landmark?landmark[2]:clamp(player.y+Math.sin(angle)*260,-EDGE+60,EDGE-60),kind,label,progress:0,built:false});
+      sites.push({x:landmark?landmark[1]:clamp(player.x+Math.cos(angle)*260,-EDGE+60,EDGE-60),y:landmark?landmark[2]:clamp(player.y+Math.sin(angle)*260,-EDGE+60,EDGE-60),kind,label,need:captureTime(builder,kind,timing),progress:0,built:false});
       announce(label+' keşfedildi',3.8);
       nextSite+=timing.sites;
     }
@@ -569,18 +555,19 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report,onCa
       nextElite+=timing.elites;
     }
     if(nextCouncil<timing.councils.length&&elapsed>=timing.councils[nextCouncil]){
-      queueCouncil('minute'+nextCouncil);
+      pending.push({type:'council'});
       nextCouncil++;
     }
     if(elapsed>=nextSpawn){
-      const era=stage(),final=elapsed>=timing.bosses.at(-1), surge=final?18:era===2?10:era===1?5:2+Math.floor(elapsed/72);
+      const era=stage(),final=elapsed>=timing.bosses.at(-1), surge=intro?3:final?18:era===2?10:era===1?5:2+Math.floor(elapsed/72);
       const max=final?660:era===2?520:era===1?270:105;
-      for(let i=0;i<surge&&activeEnemies<max;i++){
-        const roll=Math.random();
-        const kind=buffs.assassins&&roll<.12?4:era===0?Number(roll>.45):roll<.28?2:roll<.56?3:roll<.8?1:0;
-        around(kind);
+      for(let i=0;i<surge;i++){
+        const roll=random.spawn();
+        const variant=!intro&&elapsed>25&&roll>.88;
+        const kind=variant?threat[0]:buffs.assassins&&roll<.12?4:era===0?Number(roll>.45):roll<.28?2:roll<.56?3:roll<.8?1:0;
+        around(kind,-1,false,activeEnemies<max,variant);
       }
-      nextSpawn=elapsed+(final?.22:era===2?.36:era===1?.52:Math.max(.6,1.15-elapsed*.002));
+      nextSpawn+=intro?1.15:final?.22:era===2?.36:era===1?.52:Math.max(.6,1.15-elapsed*.002);
     }
   }
   function draft(){
@@ -599,11 +586,11 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report,onCa
         label:passiveLevel?'Eşya yükseltmesi':'Yeni eşya',tone:'gear',apply:()=>addPassive(config)
       });
     }
-    shuffle(skills);shuffle(gear);
+    shuffle(skills,random.draft);shuffle(gear,random.draft);
     const choices=[];
     if(skills.length)choices.push(skills.pop());
     if(gear.length)choices.push(gear.pop());
-    choices.push(...shuffle(skills.concat(gear)).slice(0,max-choices.length));
+    choices.push(...shuffle(skills.concat(gear),random.draft).slice(0,max-choices.length));
     if(!choices.length){
       player.hp=Math.min(player.max,player.hp+player.max*.3);
       gold+=30;
@@ -661,16 +648,26 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report,onCa
   }
   function council(){
     const index=decisions[decisionNumber++%decisions.length];
-    const original=data.decisions[index];
-    const local=civ.decisions?.[index];
-    const [title,...options]=local?.length>1?local:original;
-    showDialog(civ.council+' · '+(local?.length===1?local[0]:title),'Kararın bu sefer boyunca ordunu ve hazineni etkiler.',options.map(([name,detail])=>[name,detail]),i=>{
+    const [title,...base]=civ.decisions?.[index]||data.decisions[index];
+    const recruit=shuffle(civ.units.filter(unit=>!units.has(unit[0])),random.council)[0];
+    const alternatives=[
+      ['Savaş payı','Tüm birliklerin hasarı +%20.',{damage:.20}],
+      ['Şifacıları çağır','Maksimum canın %35’ini yenile.',{heal:.35}],
+      ['Hafif teçhizat','Hareket hızı +%12 ve toplama menzili +15.',{speed:.12,magnet:15}]
+    ];
+    const third=recruit&&units.size<loadout.slots
+      ? ['Birlik topla','Yeni birlik · '+recruit[1],{recruit:true}]
+      : alternatives[Math.floor(random.council()*alternatives.length)];
+    const options=shuffle([...base,third],random.council);
+    showDialog(civ.council+' · '+title,decisionNumber+' / '+timing.councils.length+' karar · Seçim bu sefer boyunca geçerli.',options.map(([name,detail])=>[name,detail]),i=>{
+      councilChoices.push(options[i][0]+(options[i][2].recruit?' · '+recruit[1]:''));
       for(const [key,value] of Object.entries(options[i][2])){
         if(key==='gold')gold+=value;
         else if(key==='aggression')aggression=Math.max(elapsed+value,aggression);
         else if(key==='heal')player.hp=Math.min(player.max,player.hp+player.max*value);
+        else if(key==='recruit')addUnit(recruit);
         else if(key==='passive'){
-          const config=shuffle(civ.units.filter(canUpgradeItem))[0];
+          const config=shuffle(civ.units.filter(canUpgradeItem),random.council)[0];
           if(config)addPassive(config);
         } else buffs[key]+=value;
       }
@@ -685,8 +682,9 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report,onCa
       chest(pending.splice(bossLoot,1)[0].relic);
       return;
     }
-    if(xp>=goal){
+    if(xp>=goal&&!intro){
       xp-=goal;level++;goal=Math.round(8+level*4.8+level**1.29);
+      onLevel();
       paused=true;resetInput();sound.play('level');sound.intensity(stage(),false,true);draft();
       return;
     }
@@ -699,6 +697,16 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report,onCa
   function update(dt) {
     elapsed=Math.min(timing.duration,elapsed+dt);
     walk(dt);visitRegions();schedule();updateEnemies(dt);updateSites(dt);
+    if(intro&&introBeat<2&&elapsed>=[4,9][introBeat]){
+      announce(['Birliklerin otomatik saldırır.','Şan taşlarına yaklaş, birliğini güçlendir.'][introBeat++],4);
+      if(introBeat===2){
+        level=2;
+        addUnit(civ.units.find(unit=>unit[0]==='archer'));
+        xp=0;
+        announce('Şan topladın · Atlı okçular katıldı',4);
+        sound.play('level');
+      }
+    }
     shake=Math.max(0,shake-dt);
     const counters=[0,0,0],counts=[0,0,0];
     for(const kind of units.keys())counts[ring[kind]]++;
@@ -706,9 +714,9 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report,onCa
     for(const unit of units.values()){
       const kind=unit.config[0],layer=ring[kind];
       unit.cooldown-=dt;
-      const [x,y]=formation(unit,index++,counts,counters);
+      formation(unit,index++,counts,counters);
       counters[layer]++;
-      if(unit.cooldown<=0)useUnit(unit,x,y);
+      if(unit.cooldown<=0)useUnit(unit,unit.x,unit.y);
       if(kind==='bard'&&unit.evolved&&kills>=unit.nextWave){
         unit.nextWave=50*(Math.floor(kills/50)+1);
         flash('ring',player.x,player.y,Math.hypot(width,height)*.59,'#ffe09a',.8);
@@ -716,8 +724,8 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report,onCa
       }
     }
     updateObjects(dt);
-    if(player.hp<=0){finish(false);return;}
-    if(elapsed>=timing.duration){finish(true);return;}
+    if(player.hp<=0){finish(false,'defeat');return;}
+    if(elapsed+1e-7>=timing.duration){elapsed=timing.duration;finish(true,'complete');return;}
     checkPrompts();
   }
   function disc(x,y,r,fill,stroke){
@@ -780,7 +788,7 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report,onCa
     disc(x,y,51,built?'#b49a3d18':'#d2ad4b34',iron?'#e2b679':'#a1e4bb');
     if(built&&!iron){ctx.lineWidth=1;disc(x,y,147,null,'#bce5a650');}
     if(progress>0&&!built){
-      ctx.beginPath();ctx.arc(x,y,56,-Math.PI/2,-Math.PI/2+TAU*progress/(builder&&!iron?5:timing.capture));
+      ctx.beginPath();ctx.arc(x,y,56,-Math.PI/2,-Math.PI/2+TAU*progress/site.need);
       ctx.strokeStyle='#ffe2a6';ctx.lineWidth=4;ctx.stroke();
     }
     if(built && !art.tower(ctx,iron,x,y,58)){
@@ -811,13 +819,8 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report,onCa
     path([x+r*.49,y+r*.23,x+r*1.05,y-r*.62],gear,Math.max(1,r*.14));
   }
   function eachTroop(visit){
-    const counts=[0,0,0],counter=[0,0,0];
-    for(const kind of units.keys())counts[ring[kind]]++;
-    let index=0;
     for(const unit of units.values()){
-      const layer=ring[unit.config[0]];
-      const [x,y]=formation(unit,index++,counts,counter);
-      counter[layer]++;
+      const {x,y}=unit;
       const allies=unit.evolved?9:Math.min(7,2+unit.level);
       for(let i=0;i<allies;i++){
         const angle=i*TAU/allies+elapsed*.5;
@@ -906,8 +909,8 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report,onCa
     const left=cameraX-width/2,top=cameraY-height/2;
     ctx.setTransform(ratio,0,0,ratio,0,0);
     if(eyeMode){
-      eye.draw(ctx,{width,height,player,heading,elapsed,shake,bossName,eachTroop,sites,
-        enemies:enemies.objects,gems:gems.objects,bolts:bolts.objects,effects:effects.objects});
+      eye.draw(ctx,{width,height,player,heading,elapsed,shake,bossName,eachTroop,sites,crowdSize:activeEnemies,lowResolution:smoothMs>22,
+        enemies:enemies.objects,gems:gems.objects,bolts:bolts.objects,effectLayers});
       miniMap();
       return;
     }
@@ -965,24 +968,27 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report,onCa
     for(const bolt of bolts.objects){
       if(bolt.active&&visible(bolt.x,bolt.y,left,top))path([bolt.x,bolt.y,bolt.x-bolt.vx*.028,bolt.y-bolt.vy*.028],bolt.enemy?'#e79a75':'#ffdfa1',1.55);
     }
-    for(const fx of effects.objects)if(fx.active&&visible(fx.x,fx.y,left,top,Math.max(fx.r,300)))drawEffect(fx);
+    for(const layer of effectLayers)for(const fx of layer)if(fx.active&&visible(fx.x,fx.y,left,top,Math.max(fx.r,300)))drawEffect(fx);
     ctx.restore();
     miniMap();
   }
   function hud(){
     nodes.time.textContent=clock(elapsed);
-    nodes.era.textContent=civ.stages[stage()];
+    nodes.era.textContent=intro?'İlk Sürüş · 20 sn':civ.stages[stage()];
     nodes.hp.style.width=clamp(player.hp/player.max*100,0,100)+'%';
     nodes.xp.style.width=clamp(xp/goal*100,0,100)+'%';
     nodes.age.style.width=elapsed/timing.duration*100+'%';
-    nodes.score.textContent='◈ '+gold+'  ·  ⚔ '+kills;
+    nodes.score.textContent='◈ '+gold+'  ·  ⚔ '+kills+(tier>1?' · Tuğ '+tier:'');
+    if(!intro)onProgress(elapsed);
     nodes.notice.textContent=elapsed<noticeUntil?notice:'';
     nodes.help.hidden=elapsed>helpUntil;
     nodes.place.classList.toggle('show',elapsed<placeUntil);
     const bossActive=Boolean(bossEnemy?.active&&bossEnemy.boss>=0);
     nodes.boss.hidden=!bossActive;
+    if(bossActive)nodes.boss.title=data.bossWeaknesses[bossEnemy.boss][2];
     if(bossActive){
       nodes.boss.firstElementChild.textContent=bossName(bossEnemy.boss);
+      nodes.boss.querySelector('small').textContent=data.bossWeaknesses[bossEnemy.boss][2];
       nodes.boss.querySelector('.meter span').style.width=clamp(bossEnemy.hp/bossEnemy.max*100,0,100)+'%';
     }
     sound.intensity(stage(),bossActive,paused);
@@ -996,10 +1002,14 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report,onCa
     return '<i class="'+(special?'special-slot':'')+'" title="'+name+' · Sv. '+level+'" aria-label="'+name+' · Seviye '+level+'">'+icon(symbol)+'<small>'+(special?'✦':level)+'</small></i>';
   }
   function frame(now){
-    const dt=Math.min(.04,(now-last)/1000);
+    const frameMs=now-last;
     last=now;
     if(!paused && !ended){
-      update(dt);
+      smoothMs+=.04*(Math.min(frameMs,90)-smoothMs);
+      if(now-lastScaleCheck>1600&&smoothMs>22&&ratio>1){
+        ratio=Math.max(1,ratio-.25);resize();lastScaleCheck=now;
+      }
+      step.update(frameMs/1000,()=>!paused&&!ended);
       if(!ended)draw();
     }
     if(now>=updateUI){hud();updateUI=now+130;}
@@ -1007,6 +1017,7 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report,onCa
   }
   function down(event){
     if(paused||input.pointer!==null)return;
+    ensureSound();
     const rect=canvas.getBoundingClientRect();
     input.pointer=event.pointerId;
     input.x=event.clientX;input.y=event.clientY;
@@ -1018,7 +1029,7 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report,onCa
   function move(event){
     if(input.pointer!==event.pointerId) return;
     const dx=event.clientX-input.x,dy=event.clientY-input.y;
-    input.dx=dx/28;input.dy=dy/28;
+    input.dx=dx/profile.sensitivity;input.dy=dy/profile.sensitivity;
     const dis=Math.max(27,Math.hypot(dx,dy));
     puck.style.transform='translate('+dx/dis*19+'px,'+dy/dis*19+'px)';
   }
@@ -1052,24 +1063,26 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report,onCa
     if((key==='escape'||key==='p')&&!paused){event.preventDefault();pause();return;}
     if(paused)return;
     if(key==='v'&&!event.repeat){event.preventDefault();toggleView();return;}
-    if(movementKeys.has(key)){event.preventDefault();keys.add(key);}
+    if(movementKeys.has(key)){event.preventDefault();keys.add(key);ensureSound();}
   }
   const keyUp=event=>keys.delete(event.key.toLowerCase());
   function resume(){
     paused=false;
+    ensureSound();
     sound.resume();
+    step.reset();
     last=performance.now();
     canvas.focus({preventScroll:true});
   }
   function pause(){
     if(ended||paused)return;
     paused=true;resetInput();sound.pause();
-    showDialog('Sefer Duraklatıldı',map[0]+' · '+clock(elapsed),[['Sefere Dön','Kaldığın yerden devam et.'],['Seferi Bitir','Topladığın ganimetlerle başkente dön.']],i=>i?finish(false):resume());
+    showDialog('Sefer Duraklatıldı',map[0]+' · '+clock(elapsed),[['Sefere Dön','Kaldığın yerden devam et.'],['Seferi Bitir','Topladığın ganimetlerle başkente dön.']],i=>i?finish(false,'quit'):resume());
   }
   function suspend(){
     if(document.hidden)pause();
   }
-  function finish(victory){
+  function finish(victory,reason){
     if(ended)return;
     ended=true;
     cancelAnimationFrame(animation);
@@ -1085,9 +1098,14 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report,onCa
     $('#main').closest('.layout').inert=false;
     $('.topbar').inert=false;
     sound.close();
-    report({victory,time:clock(elapsed),kills,doctrines:[...units.values()].filter(unit=>unit.evolved).length,
+    report({victory,reason,seconds:Math.floor(elapsed+1e-7),time:clock(elapsed),kills,unitCount:units.size,bossKills,retreated,captures:sites.filter(site=>site.built).length,councilChoices,activeSynergies:activeSynergies.map(synergy=>synergy.name),doctrines:[...units.values()].filter(unit=>unit.evolved).length,
       gold:Math.round((gold+Math.floor(elapsed/18)+(victory?350:0))*(1+buffs.reward)*(1+buildings[3]*.12)),
       glory:Math.floor(kills*.21+elapsed/24)+(victory?120:0),rank:victory?2:Number(elapsed>=timing.stages[0])});
+  }
+  function ensureSound(){
+    if(soundStarted)return;
+    soundStarted=true;
+    sound.start();
   }
   root.hidden=false;
   $('.layout').inert=true;
@@ -1099,6 +1117,7 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report,onCa
   mute.title=mute.ariaLabel='Sesi Kapat';
   mute.ariaPressed='false';
   mute.onclick=()=>{
+    ensureSound();
     const muted=sound.toggle();
     mute.innerHTML=icon(muted?'muted':'volume');
     mute.title=mute.ariaLabel=muted?'Sesi Aç':'Sesi Kapat';
@@ -1109,7 +1128,11 @@ export function createBattle({data,civ,leader,map,profile,showDialog,report,onCa
   visitRegions();
   addUnit(civ.units.find(unit=>unit[0]===leader[2]));
   resize();
-  sound.start();
+  const initialUnit=units.values().next().value;
+  formation(initialUnit,0,[1,1,1],[0,0,0]);
+  if(intro){
+    for(let i=-1;i<=1;i++)spawn(i===0?1:0,player.x+Math.cos(heading+i*.42)*(82+Math.abs(i)*15),player.y+Math.sin(heading+i*.42)*(82+Math.abs(i)*15));
+  }else ensureSound();
   canvas.onpointerdown=down;canvas.onpointermove=move;
   canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=release;
   window.addEventListener('resize',resize);
