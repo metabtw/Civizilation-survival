@@ -6,6 +6,8 @@ Göktürk bozkırında geçen dikey bir mobil tarayıcı roguelite’ı. At sır
 
 ## Oyna
 
+[Canlı demoyu tarayıcıda aç](https://metabtw.github.io/Civizilation-survival/)
+
 Python 3 ile depo dizininde `python -m http.server 3000` çalıştır ve [localhost:3000](http://localhost:3000) adresini aç. İlk ziyaret 20 saniyelik oynanabilir bir sürüşle başlar. `#baskent` bağlantısı doğrudan başkent ekranını açar.
 
 - `W/S` ile ilerle veya geri çekil, `A/D` ile dön, `Q/E` ile yana hareket et. Dokunmatik ekranda yukarı veya aşağı sürükle, dönmek için yana sürükle.

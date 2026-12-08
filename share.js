@@ -54,7 +54,7 @@ export async function reportCard(result,run){
   bonuses.forEach((bonus,i)=>write('◆  '+bonus,94,1417+i*58,34));
   write(run.mode==='daily'?'Günlük Sefer · '+run.day:run.mode==='weekly'?'Haftalık Meydan Okuma · '+run.day:'Tuğ '+run.tier,94,1720,29,'#d7b780');
   ctx.fillStyle='#695b3d';ctx.fillRect(94,1754,892,2);
-  write('Ötüken · Sefer Raporu',94,1822,28,'#c8ae7e','600','Georgia');
+  write('metabtw.github.io/Civizilation-survival',94,1822,28,'#c8ae7e','600','Georgia');
   return new Promise((resolve,reject)=>field.toBlob(blob=>blob?resolve(blob):reject(new Error('PNG oluşturulamadı.')),'image/png'));
 }
 
