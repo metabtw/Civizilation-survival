@@ -13,7 +13,7 @@ export async function reportCard(result,run){
   field.width=1080;field.height=1920;
   const ctx=field.getContext('2d');
   const sky=new Image();
-  sky.src=assetPath('assets/eye-horizon.webp');
+  sky.src=assetPath('assets/share-horizon.webp');
   await sky.decode().catch(()=>{});
   ctx.fillStyle='#191d14';ctx.fillRect(0,0,1080,1920);
   if(sky.naturalWidth){

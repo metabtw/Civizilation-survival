@@ -1,11 +1,11 @@
 import {decorate} from './icons.js';
-import {createBattle} from './battle.js';
+import {createBattle} from './battle.js?v=2';
 import {cityPlots,paintSettlement} from './settlement.js';
 import {assetPath,mapIndex,portraitIndex,portraitUrl,terrainUrl} from './visuals.js';
 
 import {achievements,BUILDING_MAX,buildingPrice,challengeFor,synergies} from './rules.js';
-import {loadProfile,persistProfile,trackMetrics} from './profile.js';
-import {downloadBlob,reportCard,shareReport} from './share.js';
+import {loadProfile,persistProfile,trackMetrics} from './profile.js?v=2';
+import {downloadBlob,reportCard,shareReport} from './share.js?v=2';
 
 const $ = selector => document.querySelector(selector);
 const fmt = number => Math.round(number).toLocaleString('tr-TR');
@@ -216,8 +216,7 @@ function begin(mode='normal'){
   battle=createBattle({data,civ:chosenCiv,leader:chosenLeader,map:chosenMap,profile:fieldProfile,showDialog,run,
     report:result=>report(result,run),
     onLevel:()=>{if(mode!=='intro')metrics.increment('levelUps');},
-    onProgress:elapsed=>{runTime=elapsed;},
-    onCameraChange:cameraMode=>{profile.cameraMode=cameraMode;save();}
+    onProgress:elapsed=>{runTime=elapsed;}
   });
 }
 function report(result,run){

@@ -12,8 +12,8 @@ parser.add_argument('--itch', action='store_true', help='also create an itch.io 
 args = parser.parse_args()
 
 root = Path(__file__).resolve().parents[1]
-modules = ['icons.js', 'visuals.js', 'sound.js', 'camera.js', 'rules.js', 'profile.js', 'share.js', 'sim.js', 'battle.js', 'settlement.js', 'app.js']
-imports = re.compile(r"^import (\{[^}]+\}) from './([^']+)';$", re.M)
+modules = ['icons.js', 'visuals.js', 'sound.js', 'rules.js', 'profile.js', 'share.js', 'sim.js', 'battle.js', 'settlement.js', 'app.js']
+imports = re.compile(r"^import (\{[^}]+\}) from './([^'?]+)(?:\?[^']+)?';$", re.M)
 exports = re.compile(r'^export (?=(?:const|(?:async )?function) (\w+))', re.M)
 
 
@@ -51,9 +51,9 @@ sources['app.js'] = app[:boot_start] + 'startApp(' + read('data.json').strip() +
 script = 'const modules = {};\n' + '\n'.join(wrap(name, source) for name, source in sources.items())
 html = re.sub(r'^<link [^\n]*fonts\.[^\n]*>\n', '', read('index.html'), flags=re.M)
 html = re.sub(r'^<(?:link rel="(?:manifest|apple-touch-icon)"|script type="module" src="pwa.js")[^\n]*>\n', '', html, flags=re.M)
-html = html.replace('<link rel="stylesheet" href="style.css">', '<style>\n' + style + '\n</style>')
-html = html.replace('<script type="module" src="app.js"></script>', '<script type="module">\n' + script + '\n</script>')
-assert 'fetch(' not in html and 'src="app.js"' not in html and 'const embeddedAssets =' in html
+html = re.sub(r'<link rel="stylesheet" href="style\.css(?:\?[^"]+)?">', lambda _: '<style>\n' + style + '\n</style>', html)
+html = re.sub(r'<script type="module" src="app\.js(?:\?[^"]+)?"></script>', lambda _: '<script type="module">\n' + script + '\n</script>', html)
+assert 'fetch(' not in html and 'src="app.js' not in html and 'const embeddedAssets =' in html
 output = root / 'Otuken.html'
 output.write_text(html, encoding='utf-8')
 print(output.name, output.stat().st_size, 'bytes')

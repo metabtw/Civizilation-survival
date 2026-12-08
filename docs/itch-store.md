@@ -4,7 +4,7 @@
 
 Ötüken’i kur, birliğini seç ve bozkırın en sert seferine çık. At sırtında düşman dalgalarını karşıla. Kurultay kararlarıyla ordunun kaderini değiştir, komutan ganimetleri kazan ve başkentini büyüt.
 
-İlk sürüş 20 saniye sürer. Tam sefer 20 dakika, günlük sefer 5 dakika ve haftalık meydan okuma 8 dakikadır. Kamera düğmesiyle hükümdarın gözünden kuşbakışı taktik görünüme geçebilirsin.
+İlk sürüş 20 saniye sürer. Tam sefer 20 dakika, günlük sefer 5 dakika ve haftalık meydan okuma 8 dakikadır. Kuşbakışı savaşta birliğini yön tuşlarıyla veya ekranda sürükleyerek yönet.
 
 **English store summary**
 

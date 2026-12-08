@@ -33,7 +33,7 @@ export function sanitizeProfile(saved,data){
       return buildings[2]>=civ.leaders[leader][3]?leader:0;
     }),
     maps:data.civilizations.map((civ,i)=>index(old.maps?.[i],civ.maps.length)),
-    cameraMode:old.cameraMode==='tactical'?'tactical':'eye',
+
     music:boolean(old.music,true),effects:boolean(old.effects,true),
     shake:boolean(old.shake,!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches),
     vibration:boolean(old.vibration,false),

@@ -19,7 +19,6 @@ const paths = {
   lock:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 4v3"/>',
   check:'<path d="m4 12 5 5L20 6"/>',
   map:'<path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zm6-2v16m6-14v16"/>',
-  eye:'<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.5"/>',
   pause:'<path d="M9 5v14m6-14v14"/>',
   volume:'<path d="M3 9v6h4l5 4V5L7 9zM15 9c2 1 2 5 0 6m3-9c4 3 4 9 0 12"/>',
   muted:'<path d="M3 9v6h4l5 4V5L7 9zM16 10l5 5m0-5-5 5"/>',
